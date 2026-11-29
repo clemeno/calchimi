@@ -106,12 +106,36 @@ _Avoid_: Inventory, storage, bag
 ### Patients
 
 **Patient**:
-A townsperson who comes to the Consultation room with an Ailment, for an Appointment or as an Emergency, and pays when treated.
+A townsperson who comes to the Consultation room with an Ailment, for an Appointment or as an Emergency, and pays according to the Outcome.
 _Avoid_: Customer, client, NPC
 
 **Ailment**:
-The real-world health problem a Patient comes with, shown through symptoms.
+The real-world health problem a Patient comes with, shown through Symptoms.
 _Avoid_: Disease, illness, condition, problem
+
+**Symptom**:
+A sign of an Ailment that a Patient reports or the PC finds by examining.
+_Avoid_: Clue
+
+**Consultation**:
+One Patient's visit in the Consultation room, from the opening complaint to the Outcome.
+_Avoid_: Appointment (the booked hour), session, visit
+
+**Move**:
+One thing the PC does in a Consultation's dialogue (Ask, Examine, later Talk), revealing a Symptom or a "no".
+_Avoid_: Question (Examine isn't one), action, option
+
+**Diagnosis**:
+The Ailment the PC names for a Patient; it can differ from the true one.
+_Avoid_: Verdict
+
+**Caution**:
+A Remedy's warning tied to a Patient's trait (age, pregnancy, allergy); a Remedy given against one is wrong.
+_Avoid_: Contraindication, warning
+
+**Outcome**:
+How the given Remedy works for the Patient: right, partial or wrong.
+_Avoid_: Result, score
 
 **Opening hours**:
 The whole-hour periods of each weekday, set by the player, during which Patients can book Appointments.

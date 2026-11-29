@@ -91,6 +91,7 @@ const FADED_OPACITY = 0.25
 const MAX_FRAME_S = 0.1
 const READOUT_EVERY_S = 0.5
 const ARRIVED_M = 1e-3
+const NEAR_FOCUS_M = 0.5
 
 function getElement (id: string): HTMLElement {
   const element = document.getElementById(id)
@@ -187,9 +188,11 @@ pc.position.set(0, 0, 8)
 scene.add(pc)
 let pcYaw = Math.PI // facing -Z, towards the scene
 let yawGoal = pcYaw
-// where the head looks, in world angles: it holds still while the player orbits the camera
+// the head looks at the last clicked point (left or right click), in world angles; a camera drag leaves it alone
+let headFocus: THREE.Vector3 | null = null
 let headYaw = pcYaw
 let headPitch = 0
+let headLabel = 'ahead'
 
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.35, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff }))
 marker.visible = false
@@ -227,9 +230,6 @@ controls.mouseButtons.wheel = ACTION.DOLLY
 controls.touches.one = ACTION.TOUCH_ROTATE
 controls.touches.two = ACTION.TOUCH_DOLLY
 controls.touches.three = ACTION.NONE
-let bOrbiting = false
-controls.addEventListener('controlstart', () => { bOrbiting = true })
-controls.addEventListener('controlend', () => { bOrbiting = false })
 controls.setLookAt(pc.position.x, 3, pc.position.z + 4, pc.position.x, tune.targetHeight, pc.position.z, false)
 
 // ---------- game-ish state ----------
@@ -330,43 +330,56 @@ function togglePhone (bOpen: boolean): void {
 // ---------- pointer: tap vs orbit ----------
 const raycaster = new THREE.Raycaster()
 const ndc = new THREE.Vector2()
-let down: { x: number, y: number, t: number } | null = null
+let down: { x: number, y: number, t: number, button: number } | null = null
+const MOUSE_LEFT = 0
+const MOUSE_RIGHT = 2
 let pointerCount = 0
 
-function onTap (event: PointerEvent): void {
-  ndc.set((event.clientX / innerWidth) * 2 - 1, -(event.clientY / innerHeight) * 2 + 1)
+function walkToHit (_: { hit: THREE.Intersection, thing: Thing | undefined }): void {
+  const { hit, thing } = _
+  closePanel()
+  if (!IS_SET(thing)) {
+    walkTo({ x: hit.point.x, z: hit.point.z, target: null })
+  } else if (getFlatDistance(thing) <= tune.reach) {
+    cancelWalk()
+    openPanel(thing)
+  } else {
+    // aim at the side of the thing nearest the PC
+    const aim = thing.box.clampPoint(pc.position, new THREE.Vector3())
+    walkTo({ x: aim.x, z: aim.z, target: thing })
+  }
+}
+
+// a left click walks and looks, a right click only looks
+function onClick (_: { event: PointerEvent, bWalk: boolean }): void {
+  ndc.set((_.event.clientX / innerWidth) * 2 - 1, -(_.event.clientY / innerHeight) * 2 + 1)
   raycaster.setFromCamera(ndc, camera)
   const [hit] = raycaster.intersectObjects([...thingMeshes, ...getOccluderList(), ground], false)
   if (IS_SET(hit)) {
     const thing = things.find(candidate => candidate.mesh === hit.object)
-    closePanel()
-    if (!IS_SET(thing)) {
-      walkTo({ x: hit.point.x, z: hit.point.z, target: null })
-    } else if (getFlatDistance(thing) <= tune.reach) {
-      cancelWalk()
-      openPanel(thing)
-    } else {
-      // aim at the side of the thing nearest the PC
-      const aim = thing.box.clampPoint(pc.position, new THREE.Vector3())
-      walkTo({ x: aim.x, z: aim.z, target: thing })
+    headFocus = IS_SET(thing) ? thing.box.getCenter(new THREE.Vector3()) : hit.point.clone()
+    if (_.bWalk) {
+      walkToHit({ hit, thing })
     }
   }
 }
 
 renderer.domElement.addEventListener('pointerdown', event => {
   pointerCount += 1
-  down = (pointerCount === 1 && event.button === 0) ? { x: event.clientX, y: event.clientY, t: performance.now() } : null
+  down = pointerCount === 1 ? { x: event.clientX, y: event.clientY, t: performance.now(), button: event.button } : null
 })
 addEventListener('pointerup', event => {
   pointerCount = Math.max(0, pointerCount - 1)
   if (IS_SET(down) && !bPhoneOpen) {
     const ms = performance.now() - down.t
     const px = Math.hypot(event.clientX - down.x, event.clientY - down.y)
-    // a mouse orbits with the right button, so a left click always walks; a finger orbits by dragging
-    const bIsTap = event.pointerType === 'mouse' || (ms <= tune.tapMaxMs && px <= tune.tapMaxPx)
-    lastGesture = `${bIsTap ? 'TAP' : 'orbit/hold'} ${ms.toFixed(0)} ms ${px.toFixed(0)} px`
-    if (bIsTap) {
-      onTap(event)
+    const bStill = px <= tune.tapMaxPx
+    // a mouse orbits with a right drag, so a left click always walks; a finger orbits by dragging
+    const bWalk = down.button === MOUSE_LEFT && (event.pointerType === 'mouse' || (ms <= tune.tapMaxMs && bStill))
+    const bLook = down.button === MOUSE_RIGHT && bStill
+    lastGesture = `${bWalk ? 'WALK' : (bLook ? 'LOOK' : 'orbit/hold')} ${ms.toFixed(0)} ms ${px.toFixed(0)} px`
+    if (bWalk || bLook) {
+      onClick({ event, bWalk })
     }
   }
   down = null
@@ -430,7 +443,6 @@ addEventListener('blur', () => heldCodes.clear())
 // ---------- per-frame ----------
 const scratch = new THREE.Vector3()
 const look = new THREE.Vector3()
-const headLook = new THREE.Vector3()
 const headPosition = new THREE.Vector3()
 const fadeRaycaster = new THREE.Raycaster()
 
@@ -532,23 +544,38 @@ function getGlow (thing: Thing): number {
   return glow
 }
 
-function stepHeadLook (dt: number): void {
-  camera.getWorldDirection(look)
-  if (!bOrbiting) {
-    const blend = Math.min(1, tune.headTurnRate * dt)
-    headYaw = wrapAngle(headYaw + wrapAngle(Math.atan2(look.x, look.z) - headYaw) * blend)
-    headPitch += (Math.asin(clamp(look.y, -1, 1)) - headPitch) * blend
+function stepHeadLook (_: { dt: number, bMoving: boolean }): void {
+  head.getWorldPosition(headPosition)
+  // no focus, or the focus is underfoot (a reached ground click): look where the body goes
+  let goalYaw = yawGoal
+  let goalPitch = 0
+  headLabel = _.bMoving ? 'movement' : 'ahead'
+  if (IS_SET(headFocus)) {
+    scratch.copy(headFocus).sub(headPosition)
+    const flat = Math.hypot(scratch.x, scratch.z)
+    const focusYaw = Math.atan2(scratch.x, scratch.z)
+    // while the body moves, a focus past the neck's reach gives way to the movement direction until it stops
+    const bReachable = !_.bMoving || Math.abs(wrapAngle(focusYaw - pcYaw)) <= tune.headMaxYawDeg * DEG
+    if (flat > NEAR_FOCUS_M && bReachable) {
+      goalYaw = focusYaw
+      goalPitch = Math.atan2(scratch.y, flat)
+      headLabel = 'clicked point'
+    }
   }
-  headLook.set(Math.cos(headPitch) * Math.sin(headYaw), Math.sin(headPitch), Math.cos(headPitch) * Math.cos(headYaw))
+  const blend = Math.min(1, tune.headTurnRate * _.dt)
+  headYaw = wrapAngle(headYaw + wrapAngle(goalYaw - headYaw) * blend)
+  headPitch += (goalPitch - headPitch) * blend
 }
 
+// facing follows the camera's look (#9): a keyboard player aims without clicking
 function stepFacing (): void {
+  camera.getWorldDirection(look)
   head.getWorldPosition(headPosition)
   let best: Thing | null = null
   let bestAngle = tune.coneDeg * DEG
   for (const thing of things) {
     if (getFlatDistance(thing) <= tune.fReach) {
-      const angle = headLook.angleTo(thing.box.getCenter(scratch).sub(headPosition))
+      const angle = look.angleTo(thing.box.getCenter(scratch).sub(headPosition))
       if (angle <= bestAngle) {
         best = thing
         bestAngle = angle
@@ -597,7 +624,7 @@ function readout (): void {
     `fps ${fps}   DPR ${renderer.getPixelRatio().toFixed(2)} (device ${devicePixelRatio.toFixed(2)})   buffer ${size.x}x${size.y}`,
     `vFov ${camera.fov.toFixed(1)}°   dist ${controls.distance.toFixed(2)}   az ${(controls.azimuthAngle / DEG).toFixed(0)}°   polar ${(controls.polarAngle / DEG).toFixed(0)}°`,
     `PC ${pc.position.x.toFixed(1)}, ${pc.position.z.toFixed(1)}   ${getWalkLabel()}`,
-    `faced ${faced?.name ?? '-'}   panel ${panelThing?.name ?? '-'}   phone ${bPhoneOpen ? 'held' : 'holstered'}   head ${(headYaw / DEG).toFixed(0)}°${bOrbiting ? ' (held, orbiting)' : ''}`,
+    `faced ${faced?.name ?? '-'}   panel ${panelThing?.name ?? '-'}   phone ${bPhoneOpen ? 'held' : 'holstered'}   head ${(headYaw / DEG).toFixed(0)}° on ${headLabel}`,
     `last gesture ${lastGesture}   keys ${OR_DASH([...heldCodes].join(' '))}`,
   ].join('\n')
 }
@@ -618,7 +645,7 @@ renderer.setAnimationLoop(now => {
   }
   controls.update(dt)
   stepFade()
-  stepHeadLook(dt)
+  stepHeadLook({ dt, bMoving: bKeyMoved || bWalked })
   stepFacing()
   renderer.render(scene, camera)
   frameCount += 1
@@ -680,7 +707,7 @@ faceFolder.add(tune, 'coneDeg', 5, 90, 1).name('cone half-angle °')
 faceFolder.add(tune, 'fReach', 0.3, 3, 0.05).name('F reach m')
 faceFolder.add(tune, 'bHeadTurns').name('head turns')
 faceFolder.add(tune, 'headMaxYawDeg', 0, 120, 5)
-faceFolder.add(tune, 'headTurnRate', 1, 30, 0.5).name('head catch-up rate')
+faceFolder.add(tune, 'headTurnRate', 1, 30, 0.5).name('head turn rate')
 gui.add(tune, 'phoneCamera', ['none', 'closer']).name('camera when phone held')
 gui.add({ copy: () => prompt('Settings (copy this)', JSON.stringify(tune)) }, 'copy').name('copy settings')
 if (innerWidth < 700) {

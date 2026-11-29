@@ -33,15 +33,15 @@ The Speciality of diagnosing and treating Patients' physical Ailments, as a gene
 _Avoid_: General practice, GP (as a Speciality name)
 
 **Knowledge**:
-How much the PC has learned in one Speciality; gates what they can do in it.
+How much the PC has learned in one Speciality; it only grows, and unlocks what they can do in it.
 _Avoid_: XP, level, skill
 
 **Reputation**:
-How much the town trusts the PC in one Speciality; drives which patients come.
+How much the town trusts the PC in one Speciality; it rises and falls with each Treatment and Diagnosis, and drives how many Patients come and with which Ailments.
 _Avoid_: Fame, popularity
 
 **Rank title**:
-A flavour name for a stage of progress within a Speciality (e.g. apothecary, pharmacist; chemist, alchemist).
+A flavour name for a stage of progress within a Speciality, reached with Knowledge (e.g. apothecary, pharmacist; chemist, alchemist).
 _Avoid_: Using a Rank title as the Speciality name
 
 ### Places
@@ -196,7 +196,7 @@ The phone the PC carries in a transparent holster at the belt, holding the apps 
 _Avoid_: Mobile, cell phone, device
 
 **Notification**:
-A message on the Smartphone about an Appointment, an Emergency or a Parcel; unread until the player opens it.
+A message on the Smartphone about an Appointment, an Emergency, a Parcel, an unlock or a new Rank title; unread until the player opens it.
 _Avoid_: Alert, message
 
 **Agenda**:
@@ -206,6 +206,10 @@ _Avoid_: Calendar (the one on the wall), planner, schedule
 **Shop**:
 The Smartphone app where the PC buys Seeds and Setups with Coins.
 _Avoid_: Store, market, merchant
+
+**Career**:
+The Smartphone app showing each Speciality's Rank title, Knowledge and Reputation.
+_Avoid_: Progress (as the app name), profile, stats
 
 **Trash**:
 The Smartphone app holding removed Notifications and Agenda events until they are erased for good.

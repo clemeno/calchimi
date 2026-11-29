@@ -1,0 +1,37 @@
+# calchfront
+
+The browser game: Angular 22 (zoneless, OnPush), Angular Material 3, raw Three.js. Built from the spec [Spec: calchimi playable PoC](https://github.com/clemeno/calchimi/issues/19); decisions in `../docs/adr/`, vocabulary in `../GLOSSARY.md`.
+
+## Check
+
+Run `npm run check` (lint, tests once, build) after every change and resolve every error and warning. One test file: `npx ng test --watch=false --include src/app/game/advance.spec.ts`.
+
+## Modules
+
+- `src/app/game/`: the game core, framework-free TypeScript (ADR 0002). Lint bans Angular, Three.js, camera-controls and recast imports in it.
+- `src/app/game.service.ts`: the `Game` service holds the state in a signal and turns real frame time into game time (ADR 0003).
+- `src/app/scene-view.ts`: the one component owning the canvas and the render loop, which calls `game.tick` every frame (ADR 0001). It never runs game rules: a click on a mesh only sets `game.panelTarget`.
+
+## Conventions
+
+cme-utils' Key Conventions; lint checks the mechanical ones and its messages say how to fix each.
+
+- Exported functions and constants: `UPPER_SNAKE_CASE`. Locals: camelCase. Classes and interfaces: PascalCase. Angular classes, members, signals and the generated `appConfig` / `routes` stay camelCase.
+- Booleans start with `b` (`bIsReady`).
+- Several inputs go in one object parameter named `_`; a single plain value is `v`.
+- Convert with `TO_NUMBER` / `TO_STRING`; test for null or undefined with `IS_SET`.
+- Loops: `for…of`, over `GET_OBJECT_ENTRY_LIST` or `.entries()` when the key or index is used.
+- `async` / `await`; nullish coalescing for defaults.
+- Search cme-utils' exports (`node_modules/cme-utils/ts/index.ts`) before writing a helper. `ARRAY_SUM([])` returns NaN: guard it with `IS_AN_ARRAY_AND_NOT_EMPTY`.
+
+## Game core rules
+
+- `GameState` is one plain JSON object. It stores content by stable string id, and records when things happen in game milliseconds (`plantedAt`, `endsAt`), never countdowns.
+- A rule is a pure `UPPER_SNAKE` function taking `_` and returning a new state built with spreads; its input stays untouched.
+- Each player action `X` has a blocker `X_BLOCKER` taking the same `_` and returning the reason shown to the player, or `''`. A blocked `X` returns the same state, without throwing.
+- `ADVANCE({ state, now })` applies the due events in time order, and returns the same object when nothing is due.
+- Randomness: pass `SEEDED_RANDOM({ seed: state.seed }).getRandomValues` to `GET_RANDOM_INT_BETWEEN`, then store its `getSeed()` in the new state.
+
+## Tests
+
+Only the game core's exported functions get tests. A test builds its state from `NEW_GAME()` with spreads (and a fixed `seed` when it draws), wraps it in `DEEP_FREEZE`, calls the exported function, and asserts on what comes back. The `Game` service, the scene and the UI are checked by hand in the browser.

@@ -1,0 +1,24 @@
+:host {
+  position: fixed;
+  inset: 0;
+}
+
+// the HUD sits inside the safe areas of notched phones (viewport-fit=cover)
+.coins {
+  position: absolute;
+  top: calc(16px + env(safe-area-inset-top));
+  left: calc(16px + env(safe-area-inset-left));
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px 6px 10px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 55%);
+  color: white;
+  font: var(--mat-sys-title-medium);
+
+  mat-icon {
+    color: #ffd54a;
+  }
+}

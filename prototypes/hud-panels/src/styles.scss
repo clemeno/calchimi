@@ -87,3 +87,7 @@ app-moves-b .mat-mdc-tab-body-wrapper { flex: 1; min-height: 0; }
 
 // the Material Symbols icon font, not the older Material Icons
 .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400; }
+
+// the Smartphone's lists and the Treat list wrap long lines instead of cutting them with "…": every use and Caution counts
+:is(app-phone, app-treatment-pick) .mat-mdc-list-item.mdc-list-item { height: auto; padding-block: 8px; }
+:is(app-phone, app-treatment-pick) .mat-mdc-list-item :is(.mdc-list-item__primary-text, .mdc-list-item__secondary-text) { white-space: normal !important; }

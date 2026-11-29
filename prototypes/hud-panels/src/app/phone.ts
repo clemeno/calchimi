@@ -173,12 +173,13 @@ const APP_LIST: Array<{ screen: Screen, name: string, icon: string }> = [
     .toggle.B { right: calc(16px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); }
 
     .device { position: absolute; padding: 10px; border-radius: 44px; background: #15161a; box-shadow: 0 20px 60px rgb(0 0 0 / 50%); box-sizing: border-box; }
-    .device.portrait { height: min(88dvh, 820px); aspect-ratio: 9 / 19.5; }
+    /* the width follows the height, never the content: aspect-ratio would let a long line widen the phone */
+    .device.portrait { --height: min(88dvh, 820px); height: var(--height); width: calc(var(--height) * 9 / 19.5); }
     .device.A.portrait { right: calc(96px + env(safe-area-inset-right)); bottom: 16px; }
     .device.B.portrait { left: 50%; top: 50%; transform: translate(-50%, -50%); }
     .device.C.portrait { left: 50%; bottom: 0; transform: translateX(-50%); border-radius: 44px 44px 0 0; padding-bottom: 0; }
     .device.C.portrait .screen { border-radius: 34px 34px 0 0; }
-    .device.portrait.short { height: 94dvh; bottom: 3dvh; }
+    .device.portrait.short { --height: 94dvh; bottom: 3dvh; }
     .device.landscape { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(94vw, 900px); height: 92dvh; }
     .device.full { inset: 0; padding: 0; border-radius: 0; }
     .device.full .screen { border-radius: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }

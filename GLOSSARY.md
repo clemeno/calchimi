@@ -25,11 +25,11 @@ The Speciality of preparing and dispensing remedies.
 _Avoid_: Apothecary (as a Speciality name)
 
 **Psychology**:
-The Speciality of treating patients' mental and emotional problems.
+The Speciality of recognising and treating Patients' mental and emotional Ailments by talking with them.
 _Avoid_: Psychiatry (as a Speciality name)
 
 **Medicine**:
-The Speciality of diagnosing and treating patients' physical problems, as a general practitioner.
+The Speciality of diagnosing and treating Patients' physical Ailments, as a general practitioner.
 _Avoid_: General practice, GP (as a Speciality name)
 
 **Knowledge**:
@@ -74,7 +74,7 @@ A piece of Laboratory equipment the PC buys in the Shop and installs at its spot
 _Avoid_: Machine, station, workbench
 
 **Consultation room**:
-The room where the PC receives Patients, diagnoses them and dispenses Remedies.
+The room where the PC receives Patients, diagnoses them and gives them a Treatment.
 _Avoid_: Office, clinic
 
 **Couch**:
@@ -110,7 +110,7 @@ A townsperson who comes to the Consultation room with an Ailment, for an Appoint
 _Avoid_: Customer, client, NPC
 
 **Ailment**:
-The real-world health problem a Patient comes with, shown through Symptoms.
+The real-world health problem a Patient comes with, shown through Symptoms. Each belongs to one Speciality: physical ones to Medicine, mental and emotional ones to Psychology.
 _Avoid_: Disease, illness, condition, problem
 
 **Symptom**:
@@ -122,20 +122,32 @@ One Patient's visit in the Consultation room, from the opening complaint to the 
 _Avoid_: Appointment (the booked hour), session, visit
 
 **Move**:
-One thing the PC does in a Consultation's dialogue (Ask, Examine, later Talk), revealing a Symptom or a "no".
+One thing the PC does in a Consultation's dialogue (Ask, Examine, Talk), revealing a Symptom or a "no".
 _Avoid_: Question (Examine isn't one), action, option
 
 **Diagnosis**:
 The Ailment the PC names for a Patient; it can differ from the true one.
 _Avoid_: Verdict
 
+**Treatment**:
+What the PC gives a Patient at the end of a Consultation: one Remedy or one Technique.
+_Avoid_: Cure, prescription, care
+
+**Technique**:
+A self-help method the PC teaches a Patient as a Treatment (e.g. a breathing exercise); it uses no Stock and has no Cautions.
+_Avoid_: Advice (clashes with the "not medical advice" note), therapy, exercise
+
 **Caution**:
 A Remedy's warning tied to a Patient's trait (age, pregnancy, allergy); a Remedy given against one is wrong.
 _Avoid_: Contraindication, warning
 
 **Outcome**:
-How the given Remedy works for the Patient: right, partial or wrong.
+How the given Treatment works for the Patient: right, partial or wrong.
 _Avoid_: Result, score
+
+**Strain**:
+How burdened a Psychology Patient is, hidden from the player; it moves after each of their Consultations, and they keep booking Appointments until it reaches zero.
+_Avoid_: Stress (the Mild stress Ailment), mood, health
 
 **Opening hours**:
 The whole-hour periods of each weekday, set by the player, during which Patients can book Appointments.

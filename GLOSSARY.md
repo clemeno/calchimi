@@ -59,7 +59,7 @@ _Avoid_: Plot (the whole property), field, slot, tile
 
 **Seed**:
 What the PC buys in the Shop and plants in a Bed to grow one kind of plant.
-_Avoid_: Sapling, cutting
+_Avoid_: Sapling, cutting; "seed" for a harvested Resource (fennel gives fennel fruit)
 
 **Mine**:
 A place where the PC extracts mineral Resources.
@@ -122,7 +122,7 @@ One Patient's visit in the Consultation room, from the opening complaint to the 
 _Avoid_: Appointment (the booked hour), session, visit
 
 **Move**:
-One thing the PC does in a Consultation's dialogue (Ask, Examine, Talk), revealing a Symptom or a "no".
+One thing the PC does in a Consultation's dialogue (Ask, Examine, Talk) to check for one Symptom; the Patient shows it or says no.
 _Avoid_: Question (Examine isn't one), action, option
 
 **Diagnosis**:

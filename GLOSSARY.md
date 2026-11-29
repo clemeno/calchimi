@@ -214,3 +214,9 @@ _Avoid_: Progress (as the app name), profile, stats
 **Trash**:
 The Smartphone app holding removed Notifications and Agenda events until they are erased for good.
 _Avoid_: Bin, recycle bin
+
+### Game
+
+**Save**:
+Everything the game keeps between sessions (the Plot, the Stock, the PC's progress and the Smartphone's contents), kept by the browser, one per browser; Export downloads it, Import replaces it, Restart starts a new one.
+_Avoid_: Savegame, save slot, profile, file

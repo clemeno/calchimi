@@ -3,18 +3,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host"
+    "dev": "vite --host",
+    "build": "tsc && vite build",
+    "preview": "vite preview --host"
   },
   "dependencies": {
     "@recast-navigation/core": "0.44.0",
     "@recast-navigation/three": "0.44.0",
     "camera-controls": "3.1.2",
-    "cme-utils": "^7.0.1",
-    "lil-gui": "^0.20.0",
+    "cme-utils": "7.0.1",
+    "lil-gui": "^0.21.0",
     "three": "0.187.0"
   },
   "devDependencies": {
+    "@types/three": "^0.187.0",
     "globals": "^17.14.0",
-    "vite": "^7.0.0"
+    "typescript": "~6.0.3",
+    "vite": "^8.4.0"
   }
 }

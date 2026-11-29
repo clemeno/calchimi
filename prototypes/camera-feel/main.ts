@@ -4,8 +4,34 @@ import * as THREE from 'three'
 import CameraControls from 'camera-controls'
 import GUI from 'lil-gui'
 import { init, NavMeshQuery } from '@recast-navigation/core'
+import type { Vector3 as NavPoint } from '@recast-navigation/core'
 import { threeToSoloNavMesh, NavMeshHelper } from '@recast-navigation/three'
 import { IS_AN_ARRAY_AND_NOT_EMPTY, IS_SET, OR_DASH } from 'cme-utils'
+
+declare global {
+  interface Navigator {
+    // Keyboard Lock API, Chromium only
+    keyboard?: { lock: (keyCodeList: string[]) => Promise<void> }
+  }
+}
+
+type BoxMesh = THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>
+
+interface BoxSpec {
+  w: number
+  h: number
+  d: number
+  x: number
+  y?: number
+  z: number
+  color: number
+}
+
+interface Thing {
+  name: string
+  mesh: BoxMesh
+  box: THREE.Box3
+}
 
 CameraControls.install({ THREE })
 const ACTION = CameraControls.ACTION
@@ -63,6 +89,15 @@ const FACED_GLOW = 0x203080
 const FADED_OPACITY = 0.25
 const MAX_FRAME_S = 0.1
 const READOUT_EVERY_S = 0.5
+const ARRIVED_M = 1e-3
+
+function getElement (id: string): HTMLElement {
+  const element = document.getElementById(id)
+  if (!IS_SET(element)) {
+    throw new Error(`#${id} missing from index.html`)
+  }
+  return element
+}
 
 // ---------- renderer, camera, scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -75,16 +110,21 @@ const sun = new THREE.DirectionalLight(0xffffff, 1.8)
 sun.position.set(5, 10, 4)
 scene.add(sun)
 
-function makeMaterial (color) {
+function makeMaterial (color: number): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color, transparent: true })
 }
 
-function addBox (_) {
+function addBox (_: BoxSpec): BoxMesh {
   const { w, h, d, x, y = 0, z, color } = _
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), makeMaterial(color))
   mesh.position.set(x, y + h / 2, z)
   scene.add(mesh)
   return mesh
+}
+
+function addThing (_: BoxSpec & { name: string }): Thing {
+  const mesh = addBox(_)
+  return { name: _.name, mesh, box: new THREE.Box3().setFromObject(mesh) }
 }
 
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), makeMaterial(0x7fae5a))
@@ -105,8 +145,9 @@ const WALL_H = 2.6
 const WALL_T = 0.2
 const DOOR_W = 1.4
 const DOOR_SIDE_W = (ROOM_W - DOOR_W) / 2
+const NORTH_WALL_Z = ROOM_Z - ROOM_D / 2
 const walls = [
-  addBox({ w: ROOM_W, h: WALL_H, d: WALL_T, x: ROOM_X, z: ROOM_Z - ROOM_D / 2, color: WALL }),
+  addBox({ w: ROOM_W, h: WALL_H, d: WALL_T, x: ROOM_X, z: NORTH_WALL_Z, color: WALL }),
   addBox({ w: WALL_T, h: WALL_H, d: ROOM_D, x: ROOM_X - ROOM_W / 2, z: ROOM_Z, color: WALL }),
   addBox({ w: WALL_T, h: WALL_H, d: ROOM_D, x: ROOM_X + ROOM_W / 2, z: ROOM_Z, color: WALL }),
   addBox({ w: DOOR_SIDE_W, h: WALL_H, d: WALL_T, x: ROOM_X - (ROOM_W + DOOR_W) / 4, z: ROOM_Z + ROOM_D / 2, color: WALL }),
@@ -115,20 +156,17 @@ const walls = [
 const roof = addBox({ w: ROOM_W + 0.4, h: 0.2, d: ROOM_D + 0.4, x: ROOM_X, y: WALL_H, z: ROOM_Z, color: 0xa0522d })
 
 // interactables: two Beds side by side, a Setup on a table with a shelf above it, a drying rack
-const NORTH_WALL_Z = ROOM_Z - ROOM_D / 2
+const shelf = addThing({ name: 'Shelf', w: 1.2, h: 0.08, d: 0.35, x: ROOM_X, y: 1.6, z: NORTH_WALL_Z + 0.28, color: 0x8a5a2b })
 const things = [
-  { name: 'Peppermint bed', mesh: addBox({ w: 1.2, h: 0.45, d: 2.4, x: -4, z: 2, color: SOIL }) },
-  { name: 'Chamomile bed', mesh: addBox({ w: 1.2, h: 0.45, d: 2.4, x: -1.8, z: 2, color: SOIL }) },
-  { name: 'Mortar (Setup)', mesh: addBox({ w: 1.2, h: 0.9, d: 0.6, x: ROOM_X, z: NORTH_WALL_Z + 0.4, color: 0x8a8a8a }) },
-  { name: 'Shelf', bAboveHead: true, mesh: addBox({ w: 1.2, h: 0.08, d: 0.35, x: ROOM_X, y: 1.6, z: NORTH_WALL_Z + 0.28, color: 0x8a5a2b }) },
-  { name: 'Drying rack', mesh: addBox({ w: 1.5, h: 1.6, d: 0.5, x: -6, z: -2, color: 0xc8a060 }) },
+  addThing({ name: 'Peppermint bed', w: 1.2, h: 0.45, d: 2.4, x: -4, z: 2, color: SOIL }),
+  addThing({ name: 'Chamomile bed', w: 1.2, h: 0.45, d: 2.4, x: -1.8, z: 2, color: SOIL }),
+  addThing({ name: 'Mortar (Setup)', w: 1.2, h: 0.9, d: 0.6, x: ROOM_X, z: NORTH_WALL_Z + 0.4, color: 0x8a8a8a }),
+  shelf,
+  addThing({ name: 'Drying rack', w: 1.5, h: 1.6, d: 0.5, x: -6, z: -2, color: 0xc8a060 }),
 ]
-for (const thing of things) {
-  thing.box = new THREE.Box3().setFromObject(thing.mesh)
-}
 const thingMeshes = things.map(thing => thing.mesh)
 
-function getOccluderList () {
+function getOccluderList (): BoxMesh[] {
   return [...walls, ...obstacles, ...(tune.bRoof ? [roof] : [])]
 }
 
@@ -156,17 +194,13 @@ scene.add(marker)
 // ---------- navmesh ----------
 await init()
 scene.updateMatrixWorld()
-const navInput = [ground, ...obstacles, ...walls, ...things.filter(thing => thing.bAboveHead !== true).map(thing => thing.mesh)]
-const { success: bNavMeshBuilt, navMesh } = threeToSoloNavMesh(navInput, {
-  cs: 0.1,
-  ch: 0.1,
-  walkableRadius: 3,
-  walkableHeight: 18,
-  walkableClimb: 2,
-})
-if (!bNavMeshBuilt) {
+// the shelf hangs above the table: it blocks nothing on the floor
+const navInput = [ground, ...obstacles, ...walls, ...thingMeshes.filter(mesh => mesh !== shelf.mesh)]
+const navResult = threeToSoloNavMesh(navInput, { cs: 0.1, ch: 0.1, walkableRadius: 3, walkableHeight: 18, walkableClimb: 2 })
+if (!navResult.success) {
   throw new Error('navmesh generation failed')
 }
+const { navMesh } = navResult
 const query = new NavMeshQuery(navMesh)
 const navHelper = new NavMeshHelper(navMesh)
 navHelper.position.y = 0.02
@@ -174,7 +208,7 @@ scene.add(navHelper)
 // y extent stays below the 0.45 m Bed tops, so clicks never snap onto an obstacle's top island
 const HALF_EXTENTS = { x: 3, y: 0.25, z: 3 }
 
-function snap (_) {
+function snap (_: { x: number, z: number }): ReturnType<NavMeshQuery['findClosestPoint']> {
   return query.findClosestPoint({ x: _.x, y: 0, z: _.z }, { halfExtents: HALF_EXTENTS })
 }
 
@@ -191,7 +225,21 @@ controls.touches.two = ACTION.TOUCH_DOLLY
 controls.touches.three = ACTION.NONE
 controls.setLookAt(pc.position.x, 3, pc.position.z + 4, pc.position.x, tune.targetHeight, pc.position.z, false)
 
-function applyCamera () {
+// ---------- game-ish state ----------
+let path: NavPoint[] = [] // remaining walk waypoints
+let walkTarget: Thing | null = null // thing being walked to, its panel opens once in reach
+let panelThing: Thing | null = null
+let faced: Thing | null = null
+let bPhoneOpen = false
+let lastGesture = '-'
+let distanceBeforePhone = 0
+const heldCodes = new Set<string>()
+const panelElement = getElement('panel')
+const promptElement = getElement('prompt')
+const phoneElement = getElement('phone')
+const phoneScreenElement = getElement('phone-screen')
+
+function applyCamera (): void {
   controls.minDistance = tune.minDist
   controls.maxDistance = tune.maxDist
   controls.azimuthRotateSpeed = tune.rotateSpeed
@@ -213,7 +261,7 @@ function applyCamera () {
   }
 }
 
-function resize () {
+function resize (): void {
   renderer.setPixelRatio(Math.min(devicePixelRatio, tune.dprCap))
   renderer.setSize(innerWidth, innerHeight, false)
   const aspect = innerWidth / innerHeight
@@ -224,43 +272,30 @@ function resize () {
 }
 addEventListener('resize', resize)
 
-// ---------- game-ish state ----------
-let path = [] // remaining walk waypoints
-let walkTarget = null // thing being walked to, its panel opens once in reach
-let panelThing = null
-let bPhoneOpen = false
-let faced = null
-let lastGesture = '-'
-let distanceBeforePhone = 0
-const heldCodes = new Set()
-const panelElement = document.getElementById('panel')
-const promptElement = document.getElementById('prompt')
-const phoneElement = document.getElementById('phone')
-
-function getFlatDistance (thing) {
+function getFlatDistance (thing: Thing): number {
   const { min, max } = thing.box
   const { x, z } = pc.position
   return Math.hypot(x - clamp(x, min.x, max.x), z - clamp(z, min.z, max.z))
 }
 
-function openPanel (thing) {
+function openPanel (thing: Thing): void {
   panelThing = thing
   panelElement.innerHTML = `<b>${thing.name}</b><p>Panel stub. Esc closes; clicking the scene closes it too.</p>`
   panelElement.style.display = 'block'
 }
 
-function closePanel () {
+function closePanel (): void {
   panelThing = null
   panelElement.style.display = 'none'
 }
 
-function cancelWalk () {
+function cancelWalk (): void {
   path = []
   walkTarget = null
   marker.visible = false
 }
 
-function walkTo (_) {
+function walkTo (_: { x: number, z: number, target: Thing | null }): void {
   const end = snap(_)
   const result = end.success ? query.computePath(pc.position, end.point, { halfExtents: HALF_EXTENTS }) : { success: false, path: [] }
   if (result.success && IS_AN_ARRAY_AND_NOT_EMPTY(result.path)) {
@@ -271,10 +306,10 @@ function walkTo (_) {
   }
 }
 
-function togglePhone (bOpen) {
+function togglePhone (bOpen: boolean): void {
   bPhoneOpen = bOpen
   phoneElement.style.display = bOpen ? 'flex' : 'none'
-  phoneElement.firstElementChild.innerHTML = bOpen ? '<b>Smartphone</b><p>Settings (stub)</p><p>Q / ! or Esc or E / \\ to holster.</p>' : ''
+  phoneScreenElement.innerHTML = bOpen ? '<b>Smartphone</b><p>Settings (stub)</p><p>Q / ! or Esc or E / \\ to holster.</p>' : ''
   controls.enabled = !bOpen
   if (tune.phoneCamera === 'closer') {
     if (bOpen) {
@@ -288,10 +323,10 @@ function togglePhone (bOpen) {
 // ---------- pointer: tap vs orbit ----------
 const raycaster = new THREE.Raycaster()
 const ndc = new THREE.Vector2()
-let down = null
+let down: { x: number, y: number, t: number } | null = null
 let pointerCount = 0
 
-function onTap (event) {
+function onTap (event: PointerEvent): void {
   ndc.set((event.clientX / innerWidth) * 2 - 1, -(event.clientY / innerHeight) * 2 + 1)
   raycaster.setFromCamera(ndc, camera)
   const [hit] = raycaster.intersectObjects([...thingMeshes, ...getOccluderList(), ground], false)
@@ -344,7 +379,7 @@ const OPEN_CODES = ['KeyF', 'Enter', 'NumpadEnter']
 const PHONE_BACK_CODES = ['Escape', 'KeyE', 'Backslash', 'NumpadMultiply']
 const PREVENT_CODES = ['Slash', 'Enter', 'NumpadEnter', 'Backslash', 'NumpadMultiply', ...MOVE_CODES]
 
-function onKeyPress (code) {
+function onKeyPress (code: string): void {
   if (bPhoneOpen) {
     if ([...PHONE_CODES, ...PHONE_BACK_CODES].includes(code)) {
       togglePhone(false)
@@ -368,7 +403,7 @@ function onKeyPress (code) {
 }
 
 addEventListener('keydown', event => {
-  const bInGui = IS_SET(event.target.closest?.('.lil-gui'))
+  const bInGui = event.target instanceof Element && IS_SET(event.target.closest('.lil-gui'))
   if (!bInGui) {
     if (PREVENT_CODES.includes(event.code)) {
       event.preventDefault()
@@ -389,21 +424,20 @@ const scratch = new THREE.Vector3()
 const look = new THREE.Vector3()
 const headPosition = new THREE.Vector3()
 const fadeRaycaster = new THREE.Raycaster()
-const ARRIVED_M = 1e-3
 
-function wrapAngle (angle) {
+function wrapAngle (angle: number): number {
   return Math.atan2(Math.sin(angle), Math.cos(angle))
 }
 
-function turnToward (_) {
+function turnToward (_: { yaw: number, target: number, dt: number }): number {
   return _.yaw + wrapAngle(_.target - _.yaw) * Math.min(1, tune.turnRate * _.dt)
 }
 
-function getHeldAxis (codeList) {
+function getHeldAxis (codeList: string[]): number {
   return codeList.some(code => heldCodes.has(code)) ? 1 : 0
 }
 
-function moveByKeys (_) {
+function moveByKeys (_: { forward: number, right: number, dt: number }): void {
   const { forward, right, dt } = _
   let dx = 0
   let dz = 0
@@ -432,7 +466,7 @@ function moveByKeys (_) {
   }
 }
 
-function stepKeys (dt) {
+function stepKeys (dt: number): boolean {
   const forward = getHeldAxis(FORWARD_CODES) - getHeldAxis(BACK_CODES)
   const right = getHeldAxis(RIGHT_CODES) - getHeldAxis(LEFT_CODES)
   const bWantsMove = forward !== 0 || right !== 0
@@ -446,11 +480,11 @@ function stepKeys (dt) {
   return bMoves
 }
 
-function stepWalk (dt) {
+function stepWalk (dt: number): boolean {
   const bWalking = IS_AN_ARRAY_AND_NOT_EMPTY(path)
   let budget = tune.speed * dt
-  while (budget > 0 && IS_AN_ARRAY_AND_NOT_EMPTY(path)) {
-    const [waypoint] = path
+  let waypoint = path[0]
+  while (budget > 0 && IS_SET(waypoint)) {
     scratch.set(waypoint.x - pc.position.x, 0, waypoint.z - pc.position.z)
     const distance = scratch.length()
     const stride = Math.min(budget, distance)
@@ -463,6 +497,7 @@ function stepWalk (dt) {
     if (stride === distance) {
       path.shift()
     }
+    waypoint = path[0]
   }
   if (IS_SET(walkTarget) && getFlatDistance(walkTarget) <= tune.reach) {
     const thing = walkTarget
@@ -478,14 +513,20 @@ function stepWalk (dt) {
   return bWalking
 }
 
-function getGlow (thing) {
-  return (thing === walkTarget && WALK_TARGET_GLOW) || (thing === faced && FACED_GLOW) || 0
+function getGlow (thing: Thing): number {
+  let glow = 0
+  if (thing === walkTarget) {
+    glow = WALK_TARGET_GLOW
+  } else if (thing === faced) {
+    glow = FACED_GLOW
+  }
+  return glow
 }
 
-function stepFacing () {
+function stepFacing (): void {
   camera.getWorldDirection(look)
   head.getWorldPosition(headPosition)
-  let best = null
+  let best: Thing | null = null
   let bestAngle = tune.coneDeg * DEG
   for (const thing of things) {
     if (getFlatDistance(thing) <= tune.fReach) {
@@ -501,7 +542,7 @@ function stepFacing () {
     thing.mesh.material.emissive.setHex(getGlow(thing))
   }
   promptElement.style.display = (IS_SET(faced) && !IS_SET(panelThing) && !bPhoneOpen) ? 'block' : 'none'
-  promptElement.textContent = `[F] ${OR_DASH(faced?.name)}`
+  promptElement.textContent = `[F] ${faced?.name ?? '-'}`
   // head follows the look direction, within a neck limit
   const neckLimit = tune.headMaxYawDeg * DEG
   const lookPitch = Math.asin(clamp(look.y, -1, 1))
@@ -509,39 +550,37 @@ function stepFacing () {
   head.rotation.x = tune.bHeadTurns ? clamp(-lookPitch, -0.6, 0.6) : 0
 }
 
-function stepFade () {
+function stepFade (): void {
   if (tune.wallMode === 'fade') {
     const occluderList = getOccluderList()
-    for (const mesh of occluderList) {
-      mesh.material.opacity = 1
-    }
     const target = controls.getTarget(new THREE.Vector3())
     const toCamera = camera.position.clone().sub(target)
     fadeRaycaster.set(target, toCamera.clone().normalize())
     fadeRaycaster.far = toCamera.length()
-    for (const hit of fadeRaycaster.intersectObjects(occluderList, false)) {
-      hit.object.material.opacity = FADED_OPACITY
+    const hitSet = new Set(fadeRaycaster.intersectObjects(occluderList, false).map(hit => hit.object))
+    for (const mesh of occluderList) {
+      mesh.material.opacity = hitSet.has(mesh) ? FADED_OPACITY : 1
     }
   }
 }
 
 // ---------- readout ----------
-const stateElement = document.getElementById('state')
+const stateElement = getElement('state')
 let frameCount = 0
 let fpsSeconds = 0
 let fps = 0
 
-function getWalkLabel () {
+function getWalkLabel (): string {
   return IS_AN_ARRAY_AND_NOT_EMPTY(path) ? `walking${IS_SET(walkTarget) ? ` → ${walkTarget.name}` : ''}` : 'idle'
 }
 
-function readout () {
+function readout (): void {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2())
   stateElement.textContent = [
     `fps ${fps}   DPR ${renderer.getPixelRatio().toFixed(2)} (device ${devicePixelRatio.toFixed(2)})   buffer ${size.x}x${size.y}`,
     `vFov ${camera.fov.toFixed(1)}°   dist ${controls.distance.toFixed(2)}   az ${(controls.azimuthAngle / DEG).toFixed(0)}°   polar ${(controls.polarAngle / DEG).toFixed(0)}°`,
     `PC ${pc.position.x.toFixed(1)}, ${pc.position.z.toFixed(1)}   ${getWalkLabel()}`,
-    `faced ${OR_DASH(faced?.name)}   panel ${OR_DASH(panelThing?.name)}   phone ${bPhoneOpen ? 'held' : 'holstered'}`,
+    `faced ${faced?.name ?? '-'}   panel ${panelThing?.name ?? '-'}   phone ${bPhoneOpen ? 'held' : 'holstered'}`,
     `last gesture ${lastGesture}   keys ${OR_DASH([...heldCodes].join(' '))}`,
   ].join('\n')
 }
@@ -575,10 +614,10 @@ renderer.setAnimationLoop(now => {
 })
 
 // ---------- tuning panel ----------
-async function enterFullscreen () {
-  await document.documentElement.requestFullscreen?.()
+async function enterFullscreen (): Promise<void> {
+  await document.documentElement.requestFullscreen()
   // keyboard lock keeps Esc for the game in fullscreen (Chromium only; hold Esc to leave)
-  await navigator.keyboard?.lock?.(['Escape'])
+  await navigator.keyboard?.lock(['Escape'])
 }
 
 const gui = new GUI({ title: 'PROTOTYPE #8 tuning' })
@@ -631,4 +670,4 @@ if (innerWidth < 700) {
 
 applyCamera()
 resize()
-window.proto = { tune, things, pc, camera, controls } // console poking and the smoke test
+Object.assign(window, { proto: { tune, things, pc, camera, controls } }) // console poking and the smoke test

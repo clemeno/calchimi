@@ -14,7 +14,15 @@ const coreRules = {
 const tsRules = {
   '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'separate-type-imports' }],
   '@typescript-eslint/explicit-function-return-type': ['error', { allowExpressions: true }],
-  '@typescript-eslint/no-floating-promises': 'error',
+  '@typescript-eslint/no-floating-promises': [
+    'error',
+    {
+      // camera-controls' promises only tell when a transition ends and never reject; a render loop must not wait for them
+      allowForKnownSafeCalls: [
+        { from: 'package', package: 'camera-controls', name: ['moveTo', 'rotateAzimuthTo', 'setFocalOffset', 'dollyTo', 'setLookAt'] },
+      ],
+    },
+  ],
   '@typescript-eslint/prefer-optional-chain': 'error',
   '@typescript-eslint/strict-boolean-expressions': ['error', { allowString: false, allowNumber: false, allowNullableObject: false }],
   '@typescript-eslint/restrict-template-expressions': [

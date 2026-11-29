@@ -10,6 +10,9 @@ From a 4K fullscreen desktop (keyboard and mouse, including WASD / ZQSD / arrow-
 
 ## Code
 
+- **TypeScript**: write sources in TypeScript; `tsc` typechecks them and the bundler (Vite, Angular) builds them to JS. Only tool config files (`eslint.config.mjs`) stay JS.
+- **Dependencies**: at their latest inter-compatible versions, the newest release every peer range accepts.
+
 Every `.js` and `.ts` file follows [cme-utils](https://github.com/clemeno/cme-utils):
 
 - **Lint**: the root `eslint.config.mjs` (cme-utils' config, one `return` per function) covers every file, `npm run lint` at the root. ESLint 10 applies only the nearest config, so a package's own config (`calchfront` with angular-eslint) imports the root one and adds to it.

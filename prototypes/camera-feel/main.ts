@@ -77,6 +77,7 @@ const tune = {
   fReach: 1.2,
   bHeadTurns: true,
   headMaxYawDeg: 70,
+  headTurnRate: 6,
   // phone
   phoneCamera: 'none',
 }
@@ -186,6 +187,9 @@ pc.position.set(0, 0, 8)
 scene.add(pc)
 let pcYaw = Math.PI // facing -Z, towards the scene
 let yawGoal = pcYaw
+// where the head looks, in world angles: it holds still while the player orbits the camera
+let headYaw = pcYaw
+let headPitch = 0
 
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.35, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff }))
 marker.visible = false
@@ -216,13 +220,16 @@ pc.position.copy(snap(pc.position).point)
 
 // ---------- camera controls ----------
 const controls = new CameraControls(camera, renderer.domElement)
-controls.mouseButtons.left = ACTION.ROTATE
+controls.mouseButtons.left = ACTION.NONE
 controls.mouseButtons.right = ACTION.ROTATE
 controls.mouseButtons.middle = ACTION.DOLLY
 controls.mouseButtons.wheel = ACTION.DOLLY
 controls.touches.one = ACTION.TOUCH_ROTATE
 controls.touches.two = ACTION.TOUCH_DOLLY
 controls.touches.three = ACTION.NONE
+let bOrbiting = false
+controls.addEventListener('controlstart', () => { bOrbiting = true })
+controls.addEventListener('controlend', () => { bOrbiting = false })
 controls.setLookAt(pc.position.x, 3, pc.position.z + 4, pc.position.x, tune.targetHeight, pc.position.z, false)
 
 // ---------- game-ish state ----------
@@ -355,7 +362,8 @@ addEventListener('pointerup', event => {
   if (IS_SET(down) && !bPhoneOpen) {
     const ms = performance.now() - down.t
     const px = Math.hypot(event.clientX - down.x, event.clientY - down.y)
-    const bIsTap = ms <= tune.tapMaxMs && px <= tune.tapMaxPx
+    // a mouse orbits with the right button, so a left click always walks; a finger orbits by dragging
+    const bIsTap = event.pointerType === 'mouse' || (ms <= tune.tapMaxMs && px <= tune.tapMaxPx)
     lastGesture = `${bIsTap ? 'TAP' : 'orbit/hold'} ${ms.toFixed(0)} ms ${px.toFixed(0)} px`
     if (bIsTap) {
       onTap(event)
@@ -422,6 +430,7 @@ addEventListener('blur', () => heldCodes.clear())
 // ---------- per-frame ----------
 const scratch = new THREE.Vector3()
 const look = new THREE.Vector3()
+const headLook = new THREE.Vector3()
 const headPosition = new THREE.Vector3()
 const fadeRaycaster = new THREE.Raycaster()
 
@@ -523,14 +532,23 @@ function getGlow (thing: Thing): number {
   return glow
 }
 
-function stepFacing (): void {
+function stepHeadLook (dt: number): void {
   camera.getWorldDirection(look)
+  if (!bOrbiting) {
+    const blend = Math.min(1, tune.headTurnRate * dt)
+    headYaw = wrapAngle(headYaw + wrapAngle(Math.atan2(look.x, look.z) - headYaw) * blend)
+    headPitch += (Math.asin(clamp(look.y, -1, 1)) - headPitch) * blend
+  }
+  headLook.set(Math.cos(headPitch) * Math.sin(headYaw), Math.sin(headPitch), Math.cos(headPitch) * Math.cos(headYaw))
+}
+
+function stepFacing (): void {
   head.getWorldPosition(headPosition)
   let best: Thing | null = null
   let bestAngle = tune.coneDeg * DEG
   for (const thing of things) {
     if (getFlatDistance(thing) <= tune.fReach) {
-      const angle = look.angleTo(thing.box.getCenter(scratch).sub(headPosition))
+      const angle = headLook.angleTo(thing.box.getCenter(scratch).sub(headPosition))
       if (angle <= bestAngle) {
         best = thing
         bestAngle = angle
@@ -543,11 +561,10 @@ function stepFacing (): void {
   }
   promptElement.style.display = (IS_SET(faced) && !IS_SET(panelThing) && !bPhoneOpen) ? 'block' : 'none'
   promptElement.textContent = `[F] ${faced?.name ?? '-'}`
-  // head follows the look direction, within a neck limit
+  // the head shows the look direction, within a neck limit
   const neckLimit = tune.headMaxYawDeg * DEG
-  const lookPitch = Math.asin(clamp(look.y, -1, 1))
-  head.rotation.y = tune.bHeadTurns ? clamp(wrapAngle(Math.atan2(look.x, look.z) - pcYaw), -neckLimit, neckLimit) : 0
-  head.rotation.x = tune.bHeadTurns ? clamp(-lookPitch, -0.6, 0.6) : 0
+  head.rotation.y = tune.bHeadTurns ? clamp(wrapAngle(headYaw - pcYaw), -neckLimit, neckLimit) : 0
+  head.rotation.x = tune.bHeadTurns ? clamp(-headPitch, -0.6, 0.6) : 0
 }
 
 function stepFade (): void {
@@ -580,7 +597,7 @@ function readout (): void {
     `fps ${fps}   DPR ${renderer.getPixelRatio().toFixed(2)} (device ${devicePixelRatio.toFixed(2)})   buffer ${size.x}x${size.y}`,
     `vFov ${camera.fov.toFixed(1)}°   dist ${controls.distance.toFixed(2)}   az ${(controls.azimuthAngle / DEG).toFixed(0)}°   polar ${(controls.polarAngle / DEG).toFixed(0)}°`,
     `PC ${pc.position.x.toFixed(1)}, ${pc.position.z.toFixed(1)}   ${getWalkLabel()}`,
-    `faced ${faced?.name ?? '-'}   panel ${panelThing?.name ?? '-'}   phone ${bPhoneOpen ? 'held' : 'holstered'}`,
+    `faced ${faced?.name ?? '-'}   panel ${panelThing?.name ?? '-'}   phone ${bPhoneOpen ? 'held' : 'holstered'}   head ${(headYaw / DEG).toFixed(0)}°${bOrbiting ? ' (held, orbiting)' : ''}`,
     `last gesture ${lastGesture}   keys ${OR_DASH([...heldCodes].join(' '))}`,
   ].join('\n')
 }
@@ -601,6 +618,7 @@ renderer.setAnimationLoop(now => {
   }
   controls.update(dt)
   stepFade()
+  stepHeadLook(dt)
   stepFacing()
   renderer.render(scene, camera)
   frameCount += 1
@@ -644,7 +662,7 @@ viewFolder.add(tune, 'vFovMax', 50, 140, 1).name('vertical FOV cap (portrait)')
 viewFolder.add(tune, 'dprCap', 0.5, 3, 0.25).name('pixel ratio cap')
 viewFolder.add({ fullscreen: enterFullscreen }, 'fullscreen')
 viewFolder.onChange(resize)
-const tapFolder = gui.addFolder('Tap vs orbit')
+const tapFolder = gui.addFolder('Tap vs orbit (touch)')
 tapFolder.add(tune, 'tapMaxMs', 50, 800, 10)
 tapFolder.add(tune, 'tapMaxPx', 1, 40, 1)
 const moveFolder = gui.addFolder('Move and reach')
@@ -662,6 +680,7 @@ faceFolder.add(tune, 'coneDeg', 5, 90, 1).name('cone half-angle °')
 faceFolder.add(tune, 'fReach', 0.3, 3, 0.05).name('F reach m')
 faceFolder.add(tune, 'bHeadTurns').name('head turns')
 faceFolder.add(tune, 'headMaxYawDeg', 0, 120, 5)
+faceFolder.add(tune, 'headTurnRate', 1, 30, 0.5).name('head catch-up rate')
 gui.add(tune, 'phoneCamera', ['none', 'closer']).name('camera when phone held')
 gui.add({ copy: () => prompt('Settings (copy this)', JSON.stringify(tune)) }, 'copy').name('copy settings')
 if (innerWidth < 700) {

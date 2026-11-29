@@ -1,463 +1,634 @@
 // PROTOTYPE, throwaway (#8): how do the camera, click-to-move and keyboard movement feel right?
 // One scene, every "settle by feel" value is a live control in the panel; "copy settings" dumps them.
-import * as THREE from 'three';
-import CameraControls from 'camera-controls';
-import GUI from 'lil-gui';
-import { init, NavMeshQuery } from '@recast-navigation/core';
-import { threeToSoloNavMesh, NavMeshHelper } from '@recast-navigation/three';
+import * as THREE from 'three'
+import CameraControls from 'camera-controls'
+import GUI from 'lil-gui'
+import { init, NavMeshQuery } from '@recast-navigation/core'
+import { threeToSoloNavMesh, NavMeshHelper } from '@recast-navigation/three'
+import { IS_AN_ARRAY_AND_NOT_EMPTY, IS_SET, OR_DASH } from 'cme-utils'
 
-CameraControls.install({ THREE });
-const A = CameraControls.ACTION;
-const DEG = THREE.MathUtils.DEG2RAD;
+CameraControls.install({ THREE })
+const ACTION = CameraControls.ACTION
+const DEG = THREE.MathUtils.DEG2RAD
+const { clamp } = THREE.MathUtils
 
-const S = {
-	// camera
-	minDist: 1.5, maxDist: 8, targetHeight: 1.5, shoulderX: 0.6, shoulderY: 0.2,
-	rotateSpeed: 1, dollySpeed: 1, smoothTime: 0.15, draggingSmoothTime: 0.08,
-	minPolarDeg: 20, maxPolarDeg: 100, followLag: false,
-	wallMode: 'pull-in', roof: true, showNavMesh: false,
-	// view
-	hFov: 110, vFovMax: 100, dprCap: 1.5,
-	// tap vs orbit
-	tapMaxMs: 250, tapMaxPx: 8,
-	// movement and reach
-	speed: 3.5, turnRate: 12, reach: 1.2,
-	// keyboard
-	keyMode: 'camera', follow: 'stay', behindRate: 3, tankTurnDeg: 150, keyCancelsWalk: true,
-	// facing (F / Enter)
-	coneDeg: 30, fReach: 1.2, headTurns: true, headMaxYawDeg: 70,
-	// phone
-	phoneCamera: 'none',
-};
-
-// ---------- renderer, camera, scene ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-document.body.prepend(renderer.domElement);
-const camera = new THREE.PerspectiveCamera(75, 1, 0.05, 200);
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9cc7e8);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x556633, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 1.8);
-sun.position.set(5, 10, 4);
-scene.add(sun);
-
-const mat = (color) => new THREE.MeshStandardMaterial({ color, transparent: true });
-const box = (w, h, d, x, y, z, color) => {
-	const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
-	m.position.set(x, y + h / 2, z);
-	scene.add(m);
-	return m;
-};
-
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), mat(0x7fae5a));
-scene.add(ground, new THREE.GridHelper(40, 40, 0x557744, 0x6a9a4a));
-
-const obstacles = [
-	box(1.5, 1.5, 1.5, 2, 0, 4, 0xb08860),
-	box(1, 2, 3, -3, 0, -4, 0xb08860),
-	box(1, 1, 1, 4, 0, 1, 0xb08860),
-];
-
-// walled room centred on (6, -6), 7 x 5, door gap in the south wall
-const RX = 6, RZ = -6, RW = 7, RD = 5, WH = 2.6, WT = 0.2, DOOR = 1.4;
-const wallColor = 0xe8dcc4;
-const walls = [
-	box(RW, WH, WT, RX, 0, RZ - RD / 2, wallColor),
-	box(WT, WH, RD, RX - RW / 2, 0, RZ, wallColor),
-	box(WT, WH, RD, RX + RW / 2, 0, RZ, wallColor),
-	box((RW - DOOR) / 2, WH, WT, RX - (RW + DOOR) / 4, 0, RZ + RD / 2, wallColor),
-	box((RW - DOOR) / 2, WH, WT, RX + (RW + DOOR) / 4, 0, RZ + RD / 2, wallColor),
-];
-const roof = box(RW + 0.4, 0.2, RD + 0.4, RX, WH, RZ, 0xa0522d);
-
-// interactables: two Beds side by side, a Setup on a table with a shelf above it, a drying rack
-const things = [
-	{ name: 'Peppermint bed', mesh: box(1.2, 0.45, 2.4, -4, 0, 2, 0x6b4a2b) },
-	{ name: 'Chamomile bed', mesh: box(1.2, 0.45, 2.4, -1.8, 0, 2, 0x6b4a2b) },
-	{ name: 'Mortar (Setup)', mesh: box(1.2, 0.9, 0.6, RX, 0, RZ - RD / 2 + 0.4, 0x8a8a8a) },
-	{ name: 'Shelf', mesh: box(1.2, 0.08, 0.35, RX, 1.6, RZ - RD / 2 + 0.28, 0x8a5a2b) },
-	{ name: 'Drying rack', mesh: box(1.5, 1.6, 0.5, -6, 0, -2, 0xc8a060) },
-];
-for (const t of things) t.box = new THREE.Box3().setFromObject(t.mesh);
-const thingMeshes = things.map((t) => t.mesh);
-
-// ---------- PC: capsule body, head with a nose ----------
-const pc = new THREE.Group();
-const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.9), mat(0x3b6fd8));
-body.position.y = 0.75;
-const head = new THREE.Group();
-head.position.y = 1.62;
-head.add(new THREE.Mesh(new THREE.SphereGeometry(0.2), mat(0xf0c8a0)));
-const nose = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.14), mat(0xd04040));
-nose.position.z = 0.2;
-head.add(nose);
-pc.add(body, head);
-pc.position.set(0, 0, 8);
-scene.add(pc);
-let pcYaw = Math.PI; // facing -Z, towards the scene
-let yawGoal = pcYaw;
-
-const marker = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.35, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-marker.visible = false;
-scene.add(marker);
-
-// ---------- navmesh ----------
-await init();
-scene.updateMatrixWorld();
-const navInput = [ground, ...obstacles, ...walls, ...thingMeshes.filter((m) => m !== things[3].mesh)];
-const { success, navMesh } = threeToSoloNavMesh(navInput, {
-	cs: 0.1, ch: 0.1, walkableRadius: 3, walkableHeight: 18, walkableClimb: 2,
-});
-if (!success) throw new Error('navmesh generation failed');
-const query = new NavMeshQuery(navMesh);
-const navHelper = new NavMeshHelper(navMesh);
-navHelper.position.y = 0.02;
-scene.add(navHelper);
-// y extent stays below the 0.45 m Bed tops, so clicks never snap onto an obstacle's top island
-const halfExtents = { x: 3, y: 0.25, z: 3 };
-const snap = (x, z) => query.findClosestPoint({ x, y: 0, z }, { halfExtents });
-{
-	const p = snap(pc.position.x, pc.position.z).point;
-	pc.position.set(p.x, p.y, p.z);
+const tune = {
+  // camera
+  minDist: 1.5,
+  maxDist: 8,
+  targetHeight: 1.5,
+  shoulderX: 0.6,
+  shoulderY: 0.2,
+  rotateSpeed: 1,
+  dollySpeed: 1,
+  smoothTime: 0.15,
+  draggingSmoothTime: 0.08,
+  minPolarDeg: 20,
+  maxPolarDeg: 100,
+  bFollowLag: false,
+  wallMode: 'pull-in',
+  bRoof: true,
+  bShowNavMesh: false,
+  // view
+  hFov: 110,
+  vFovMax: 100,
+  dprCap: 1.5,
+  // tap vs orbit
+  tapMaxMs: 250,
+  tapMaxPx: 8,
+  // movement and reach
+  speed: 3.5,
+  turnRate: 12,
+  reach: 1.2,
+  // keyboard
+  keyMode: 'camera',
+  follow: 'stay',
+  behindRate: 3,
+  tankTurnDeg: 150,
+  bKeyCancelsWalk: true,
+  // facing (F / Enter)
+  coneDeg: 30,
+  fReach: 1.2,
+  bHeadTurns: true,
+  headMaxYawDeg: 70,
+  // phone
+  phoneCamera: 'none',
 }
 
+const CRATE = 0xb08860
+const WALL = 0xe8dcc4
+const SOIL = 0x6b4a2b
+const WALK_TARGET_GLOW = 0x804000
+const FACED_GLOW = 0x203080
+const FADED_OPACITY = 0.25
+const MAX_FRAME_S = 0.1
+const READOUT_EVERY_S = 0.5
+
+// ---------- renderer, camera, scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true })
+document.body.prepend(renderer.domElement)
+const camera = new THREE.PerspectiveCamera(75, 1, 0.05, 200)
+const scene = new THREE.Scene()
+scene.background = new THREE.Color(0x9cc7e8)
+scene.add(new THREE.HemisphereLight(0xffffff, 0x556633, 1.6))
+const sun = new THREE.DirectionalLight(0xffffff, 1.8)
+sun.position.set(5, 10, 4)
+scene.add(sun)
+
+function makeMaterial (color) {
+  return new THREE.MeshStandardMaterial({ color, transparent: true })
+}
+
+function addBox (_) {
+  const { w, h, d, x, y = 0, z, color } = _
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), makeMaterial(color))
+  mesh.position.set(x, y + h / 2, z)
+  scene.add(mesh)
+  return mesh
+}
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), makeMaterial(0x7fae5a))
+scene.add(ground, new THREE.GridHelper(40, 40, 0x557744, 0x6a9a4a))
+
+const obstacles = [
+  addBox({ w: 1.5, h: 1.5, d: 1.5, x: 2, z: 4, color: CRATE }),
+  addBox({ w: 1, h: 2, d: 3, x: -3, z: -4, color: CRATE }),
+  addBox({ w: 1, h: 1, d: 1, x: 4, z: 1, color: CRATE }),
+]
+
+// walled room centred on (ROOM_X, ROOM_Z), with a door gap in the south wall
+const ROOM_X = 6
+const ROOM_Z = -6
+const ROOM_W = 7
+const ROOM_D = 5
+const WALL_H = 2.6
+const WALL_T = 0.2
+const DOOR_W = 1.4
+const DOOR_SIDE_W = (ROOM_W - DOOR_W) / 2
+const walls = [
+  addBox({ w: ROOM_W, h: WALL_H, d: WALL_T, x: ROOM_X, z: ROOM_Z - ROOM_D / 2, color: WALL }),
+  addBox({ w: WALL_T, h: WALL_H, d: ROOM_D, x: ROOM_X - ROOM_W / 2, z: ROOM_Z, color: WALL }),
+  addBox({ w: WALL_T, h: WALL_H, d: ROOM_D, x: ROOM_X + ROOM_W / 2, z: ROOM_Z, color: WALL }),
+  addBox({ w: DOOR_SIDE_W, h: WALL_H, d: WALL_T, x: ROOM_X - (ROOM_W + DOOR_W) / 4, z: ROOM_Z + ROOM_D / 2, color: WALL }),
+  addBox({ w: DOOR_SIDE_W, h: WALL_H, d: WALL_T, x: ROOM_X + (ROOM_W + DOOR_W) / 4, z: ROOM_Z + ROOM_D / 2, color: WALL }),
+]
+const roof = addBox({ w: ROOM_W + 0.4, h: 0.2, d: ROOM_D + 0.4, x: ROOM_X, y: WALL_H, z: ROOM_Z, color: 0xa0522d })
+
+// interactables: two Beds side by side, a Setup on a table with a shelf above it, a drying rack
+const NORTH_WALL_Z = ROOM_Z - ROOM_D / 2
+const things = [
+  { name: 'Peppermint bed', mesh: addBox({ w: 1.2, h: 0.45, d: 2.4, x: -4, z: 2, color: SOIL }) },
+  { name: 'Chamomile bed', mesh: addBox({ w: 1.2, h: 0.45, d: 2.4, x: -1.8, z: 2, color: SOIL }) },
+  { name: 'Mortar (Setup)', mesh: addBox({ w: 1.2, h: 0.9, d: 0.6, x: ROOM_X, z: NORTH_WALL_Z + 0.4, color: 0x8a8a8a }) },
+  { name: 'Shelf', bAboveHead: true, mesh: addBox({ w: 1.2, h: 0.08, d: 0.35, x: ROOM_X, y: 1.6, z: NORTH_WALL_Z + 0.28, color: 0x8a5a2b }) },
+  { name: 'Drying rack', mesh: addBox({ w: 1.5, h: 1.6, d: 0.5, x: -6, z: -2, color: 0xc8a060 }) },
+]
+for (const thing of things) {
+  thing.box = new THREE.Box3().setFromObject(thing.mesh)
+}
+const thingMeshes = things.map(thing => thing.mesh)
+
+function getOccluderList () {
+  return [...walls, ...obstacles, ...(tune.bRoof ? [roof] : [])]
+}
+
+// ---------- PC: capsule body, head with a nose ----------
+const pc = new THREE.Group()
+const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.9), makeMaterial(0x3b6fd8))
+body.position.y = 0.75
+const head = new THREE.Group()
+head.position.y = 1.62
+head.rotation.order = 'YXZ'
+head.add(new THREE.Mesh(new THREE.SphereGeometry(0.2), makeMaterial(0xf0c8a0)))
+const nose = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.14), makeMaterial(0xd04040))
+nose.position.z = 0.2
+head.add(nose)
+pc.add(body, head)
+pc.position.set(0, 0, 8)
+scene.add(pc)
+let pcYaw = Math.PI // facing -Z, towards the scene
+let yawGoal = pcYaw
+
+const marker = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.35, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff }))
+marker.visible = false
+scene.add(marker)
+
+// ---------- navmesh ----------
+await init()
+scene.updateMatrixWorld()
+const navInput = [ground, ...obstacles, ...walls, ...things.filter(thing => thing.bAboveHead !== true).map(thing => thing.mesh)]
+const { success: bNavMeshBuilt, navMesh } = threeToSoloNavMesh(navInput, {
+  cs: 0.1,
+  ch: 0.1,
+  walkableRadius: 3,
+  walkableHeight: 18,
+  walkableClimb: 2,
+})
+if (!bNavMeshBuilt) {
+  throw new Error('navmesh generation failed')
+}
+const query = new NavMeshQuery(navMesh)
+const navHelper = new NavMeshHelper(navMesh)
+navHelper.position.y = 0.02
+scene.add(navHelper)
+// y extent stays below the 0.45 m Bed tops, so clicks never snap onto an obstacle's top island
+const HALF_EXTENTS = { x: 3, y: 0.25, z: 3 }
+
+function snap (_) {
+  return query.findClosestPoint({ x: _.x, y: 0, z: _.z }, { halfExtents: HALF_EXTENTS })
+}
+
+pc.position.copy(snap(pc.position).point)
+
 // ---------- camera controls ----------
-const controls = new CameraControls(camera, renderer.domElement);
-controls.mouseButtons.left = A.ROTATE;
-controls.mouseButtons.right = A.ROTATE;
-controls.mouseButtons.middle = A.DOLLY;
-controls.mouseButtons.wheel = A.DOLLY;
-controls.touches.one = A.TOUCH_ROTATE;
-controls.touches.two = A.TOUCH_DOLLY;
-controls.touches.three = A.NONE;
-controls.setLookAt(pc.position.x, 3, pc.position.z + 4, pc.position.x, S.targetHeight, pc.position.z, false);
+const controls = new CameraControls(camera, renderer.domElement)
+controls.mouseButtons.left = ACTION.ROTATE
+controls.mouseButtons.right = ACTION.ROTATE
+controls.mouseButtons.middle = ACTION.DOLLY
+controls.mouseButtons.wheel = ACTION.DOLLY
+controls.touches.one = ACTION.TOUCH_ROTATE
+controls.touches.two = ACTION.TOUCH_DOLLY
+controls.touches.three = ACTION.NONE
+controls.setLookAt(pc.position.x, 3, pc.position.z + 4, pc.position.x, tune.targetHeight, pc.position.z, false)
 
-const applyCamera = () => {
-	controls.minDistance = S.minDist;
-	controls.maxDistance = S.maxDist;
-	controls.azimuthRotateSpeed = controls.polarRotateSpeed = S.rotateSpeed;
-	controls.dollySpeed = S.dollySpeed;
-	controls.smoothTime = S.smoothTime;
-	controls.draggingSmoothTime = S.draggingSmoothTime;
-	controls.minPolarAngle = S.minPolarDeg * DEG;
-	controls.maxPolarAngle = S.maxPolarDeg * DEG;
-	if (!phoneOpen || S.phoneCamera === 'none') controls.setFocalOffset(S.shoulderX, S.shoulderY, 0, true);
-	roof.visible = S.roof;
-	navHelper.visible = S.showNavMesh;
-	const occluders = [...walls, ...obstacles, ...(S.roof ? [roof] : [])];
-	controls.colliderMeshes = S.wallMode === 'pull-in' ? [ground, ...occluders] : [ground];
-	for (const m of occluders) m.material.opacity = 1;
-};
+function applyCamera () {
+  controls.minDistance = tune.minDist
+  controls.maxDistance = tune.maxDist
+  controls.azimuthRotateSpeed = tune.rotateSpeed
+  controls.polarRotateSpeed = tune.rotateSpeed
+  controls.dollySpeed = tune.dollySpeed
+  controls.smoothTime = tune.smoothTime
+  controls.draggingSmoothTime = tune.draggingSmoothTime
+  controls.minPolarAngle = tune.minPolarDeg * DEG
+  controls.maxPolarAngle = tune.maxPolarDeg * DEG
+  if (!bPhoneOpen || tune.phoneCamera === 'none') {
+    controls.setFocalOffset(tune.shoulderX, tune.shoulderY, 0, true)
+  }
+  roof.visible = tune.bRoof
+  navHelper.visible = tune.bShowNavMesh
+  const occluderList = getOccluderList()
+  controls.colliderMeshes = tune.wallMode === 'pull-in' ? [ground, ...occluderList] : [ground]
+  for (const mesh of occluderList) {
+    mesh.material.opacity = 1
+  }
+}
 
-const resize = () => {
-	renderer.setPixelRatio(Math.min(devicePixelRatio, S.dprCap));
-	renderer.setSize(innerWidth, innerHeight, false);
-	const aspect = innerWidth / innerHeight;
-	// three's fov is vertical: derive it from the horizontal FOV, clamped for portrait screens
-	camera.fov = Math.min(2 * Math.atan(Math.tan((S.hFov * DEG) / 2) / aspect) / DEG, S.vFovMax);
-	camera.aspect = aspect;
-	camera.updateProjectionMatrix();
-};
-addEventListener('resize', resize);
+function resize () {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, tune.dprCap))
+  renderer.setSize(innerWidth, innerHeight, false)
+  const aspect = innerWidth / innerHeight
+  // three's fov is vertical: derive it from the horizontal FOV, clamped for portrait screens
+  camera.fov = Math.min(2 * Math.atan(Math.tan((tune.hFov * DEG) / 2) / aspect) / DEG, tune.vFovMax)
+  camera.aspect = aspect
+  camera.updateProjectionMatrix()
+}
+addEventListener('resize', resize)
 
 // ---------- game-ish state ----------
-let path = []; // remaining walk waypoints
-let walkTarget = null; // thing being walked to, panel opens once in reach
-let panelThing = null;
-let phoneOpen = false;
-let faced = null;
-let lastGesture = '-';
-let preDist = 0;
-const held = new Set();
-const panelEl = document.getElementById('panel');
-const promptEl = document.getElementById('prompt');
-const phoneEl = document.getElementById('phone');
+let path = [] // remaining walk waypoints
+let walkTarget = null // thing being walked to, its panel opens once in reach
+let panelThing = null
+let bPhoneOpen = false
+let faced = null
+let lastGesture = '-'
+let distanceBeforePhone = 0
+const heldCodes = new Set()
+const panelElement = document.getElementById('panel')
+const promptElement = document.getElementById('prompt')
+const phoneElement = document.getElementById('phone')
 
-const flatDist = (t) => {
-	const b = t.box;
-	const x = THREE.MathUtils.clamp(pc.position.x, b.min.x, b.max.x);
-	const z = THREE.MathUtils.clamp(pc.position.z, b.min.z, b.max.z);
-	return Math.hypot(pc.position.x - x, pc.position.z - z);
-};
+function getFlatDistance (thing) {
+  const { min, max } = thing.box
+  const { x, z } = pc.position
+  return Math.hypot(x - clamp(x, min.x, max.x), z - clamp(z, min.z, max.z))
+}
 
-const openPanel = (t) => {
-	panelThing = t;
-	panelEl.innerHTML = `<b>${t.name}</b><p>Panel stub. Esc closes; clicking the scene closes it too.</p>`;
-	panelEl.style.display = 'block';
-};
-const closePanel = () => { panelThing = null; panelEl.style.display = 'none'; };
-const cancelWalk = () => { path = []; walkTarget = null; marker.visible = false; };
+function openPanel (thing) {
+  panelThing = thing
+  panelElement.innerHTML = `<b>${thing.name}</b><p>Panel stub. Esc closes; clicking the scene closes it too.</p>`
+  panelElement.style.display = 'block'
+}
 
-const walkTo = (x, z, target) => {
-	const end = snap(x, z);
-	if (!end.success) return;
-	const { success: ok, path: p } = query.computePath(pc.position, end.point, { halfExtents });
-	if (!ok || p.length === 0) return;
-	path = p;
-	walkTarget = target;
-	marker.position.set(end.point.x, end.point.y + 0.03, end.point.z);
-	marker.visible = true;
-};
+function closePanel () {
+  panelThing = null
+  panelElement.style.display = 'none'
+}
 
-const togglePhone = (open) => {
-	phoneOpen = open;
-	phoneEl.style.display = open ? 'flex' : 'none';
-	phoneEl.firstElementChild.innerHTML = open ? '<b>Smartphone</b><p>Settings (stub)</p><p>Q / ! or Esc or E / \\ to holster.</p>' : '';
-	controls.enabled = !open;
-	if (S.phoneCamera === 'closer') {
-		if (open) preDist = controls.distance;
-		controls.setFocalOffset(open ? 0.25 : S.shoulderX, open ? 0 : S.shoulderY, 0, true);
-		controls.dollyTo(open ? S.minDist : preDist, true);
-	}
-};
+function cancelWalk () {
+  path = []
+  walkTarget = null
+  marker.visible = false
+}
+
+function walkTo (_) {
+  const end = snap(_)
+  const result = end.success ? query.computePath(pc.position, end.point, { halfExtents: HALF_EXTENTS }) : { success: false, path: [] }
+  if (result.success && IS_AN_ARRAY_AND_NOT_EMPTY(result.path)) {
+    path = result.path
+    walkTarget = _.target
+    marker.position.set(end.point.x, end.point.y + 0.03, end.point.z)
+    marker.visible = true
+  }
+}
+
+function togglePhone (bOpen) {
+  bPhoneOpen = bOpen
+  phoneElement.style.display = bOpen ? 'flex' : 'none'
+  phoneElement.firstElementChild.innerHTML = bOpen ? '<b>Smartphone</b><p>Settings (stub)</p><p>Q / ! or Esc or E / \\ to holster.</p>' : ''
+  controls.enabled = !bOpen
+  if (tune.phoneCamera === 'closer') {
+    if (bOpen) {
+      distanceBeforePhone = controls.distance
+    }
+    controls.setFocalOffset(bOpen ? 0.25 : tune.shoulderX, bOpen ? 0 : tune.shoulderY, 0, true)
+    controls.dollyTo(bOpen ? tune.minDist : distanceBeforePhone, true)
+  }
+}
 
 // ---------- pointer: tap vs orbit ----------
-const raycaster = new THREE.Raycaster();
-const ndc = new THREE.Vector2();
-let down = null;
-let pointers = 0;
-renderer.domElement.addEventListener('pointerdown', (e) => {
-	pointers++;
-	down = pointers === 1 && e.button === 0 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
-});
-addEventListener('pointerup', (e) => {
-	pointers = Math.max(0, pointers - 1);
-	if (!down || phoneOpen) return;
-	const ms = performance.now() - down.t;
-	const px = Math.hypot(e.clientX - down.x, e.clientY - down.y);
-	const isTap = ms <= S.tapMaxMs && px <= S.tapMaxPx;
-	lastGesture = `${isTap ? 'TAP' : 'orbit/hold'} ${ms.toFixed(0)} ms ${px.toFixed(0)} px`;
-	down = null;
-	if (isTap) onTap(e);
-});
-addEventListener('pointercancel', () => { pointers = Math.max(0, pointers - 1); down = null; });
+const raycaster = new THREE.Raycaster()
+const ndc = new THREE.Vector2()
+let down = null
+let pointerCount = 0
 
-const onTap = (e) => {
-	ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-	raycaster.setFromCamera(ndc, camera);
-	const pickables = [...thingMeshes, ...obstacles, ...walls, ground, ...(S.roof ? [roof] : [])];
-	const hit = raycaster.intersectObjects(pickables, false)[0];
-	if (!hit) return;
-	const t = things.find((x) => x.mesh === hit.object);
-	closePanel();
-	if (t && flatDist(t) <= S.reach) { cancelWalk(); openPanel(t); return; }
-	if (t) {
-		// aim at the side of the thing nearest the PC
-		const p = t.box.clampPoint(pc.position, new THREE.Vector3());
-		walkTo(p.x, p.z, t);
-		return;
-	}
-	walkTo(hit.point.x, hit.point.z, null);
-};
+function onTap (event) {
+  ndc.set((event.clientX / innerWidth) * 2 - 1, -(event.clientY / innerHeight) * 2 + 1)
+  raycaster.setFromCamera(ndc, camera)
+  const [hit] = raycaster.intersectObjects([...thingMeshes, ...getOccluderList(), ground], false)
+  if (IS_SET(hit)) {
+    const thing = things.find(candidate => candidate.mesh === hit.object)
+    closePanel()
+    if (!IS_SET(thing)) {
+      walkTo({ x: hit.point.x, z: hit.point.z, target: null })
+    } else if (getFlatDistance(thing) <= tune.reach) {
+      cancelWalk()
+      openPanel(thing)
+    } else {
+      // aim at the side of the thing nearest the PC
+      const aim = thing.box.clampPoint(pc.position, new THREE.Vector3())
+      walkTo({ x: aim.x, z: aim.z, target: thing })
+    }
+  }
+}
 
-// ---------- keyboard ----------
-const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-addEventListener('keydown', (e) => {
-	if (e.target.closest?.('.lil-gui')) return;
-	const c = e.code;
-	if (['Slash', 'Enter', 'NumpadEnter', 'Backslash', 'NumpadMultiply', ...MOVE_KEYS].includes(c)) e.preventDefault();
-	if (e.repeat) { if (MOVE_KEYS.includes(c)) held.add(c); return; }
-	if (phoneOpen) {
-		if (['KeyQ', 'Slash', 'Escape', 'KeyE', 'Backslash', 'NumpadMultiply'].includes(c)) togglePhone(false);
-		return;
-	}
-	if (MOVE_KEYS.includes(c)) held.add(c);
-	if (c === 'KeyQ' || c === 'Slash') togglePhone(true);
-	if ((c === 'KeyF' || c === 'Enter' || c === 'NumpadEnter') && faced) { cancelWalk(); openPanel(faced); }
-	if (c === 'Escape') {
-		if (panelThing) closePanel();
-		else if (path.length) cancelWalk();
-		else togglePhone(true);
-	}
-});
-addEventListener('keyup', (e) => held.delete(e.code));
-addEventListener('blur', () => held.clear());
+renderer.domElement.addEventListener('pointerdown', event => {
+  pointerCount += 1
+  down = (pointerCount === 1 && event.button === 0) ? { x: event.clientX, y: event.clientY, t: performance.now() } : null
+})
+addEventListener('pointerup', event => {
+  pointerCount = Math.max(0, pointerCount - 1)
+  if (IS_SET(down) && !bPhoneOpen) {
+    const ms = performance.now() - down.t
+    const px = Math.hypot(event.clientX - down.x, event.clientY - down.y)
+    const bIsTap = ms <= tune.tapMaxMs && px <= tune.tapMaxPx
+    lastGesture = `${bIsTap ? 'TAP' : 'orbit/hold'} ${ms.toFixed(0)} ms ${px.toFixed(0)} px`
+    if (bIsTap) {
+      onTap(event)
+    }
+  }
+  down = null
+})
+addEventListener('pointercancel', () => {
+  pointerCount = Math.max(0, pointerCount - 1)
+  down = null
+})
+
+// ---------- keyboard, read by physical key (KeyboardEvent.code) ----------
+const FORWARD_CODES = ['KeyW', 'ArrowUp']
+const BACK_CODES = ['KeyS', 'ArrowDown']
+const LEFT_CODES = ['KeyA', 'ArrowLeft']
+const RIGHT_CODES = ['KeyD', 'ArrowRight']
+const MOVE_CODES = [...FORWARD_CODES, ...BACK_CODES, ...LEFT_CODES, ...RIGHT_CODES]
+const PHONE_CODES = ['KeyQ', 'Slash']
+const OPEN_CODES = ['KeyF', 'Enter', 'NumpadEnter']
+const PHONE_BACK_CODES = ['Escape', 'KeyE', 'Backslash', 'NumpadMultiply']
+const PREVENT_CODES = ['Slash', 'Enter', 'NumpadEnter', 'Backslash', 'NumpadMultiply', ...MOVE_CODES]
+
+function onKeyPress (code) {
+  if (bPhoneOpen) {
+    if ([...PHONE_CODES, ...PHONE_BACK_CODES].includes(code)) {
+      togglePhone(false)
+    }
+  } else if (PHONE_CODES.includes(code)) {
+    togglePhone(true)
+  } else if (OPEN_CODES.includes(code)) {
+    if (IS_SET(faced)) {
+      cancelWalk()
+      openPanel(faced)
+    }
+  } else if (code === 'Escape') {
+    if (IS_SET(panelThing)) {
+      closePanel()
+    } else if (IS_AN_ARRAY_AND_NOT_EMPTY(path)) {
+      cancelWalk()
+    } else {
+      togglePhone(true)
+    }
+  }
+}
+
+addEventListener('keydown', event => {
+  const bInGui = IS_SET(event.target.closest?.('.lil-gui'))
+  if (!bInGui) {
+    if (PREVENT_CODES.includes(event.code)) {
+      event.preventDefault()
+    }
+    if (MOVE_CODES.includes(event.code)) {
+      heldCodes.add(event.code)
+    }
+    if (!event.repeat) {
+      onKeyPress(event.code)
+    }
+  }
+})
+addEventListener('keyup', event => heldCodes.delete(event.code))
+addEventListener('blur', () => heldCodes.clear())
 
 // ---------- per-frame ----------
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const tmp = new THREE.Vector3();
-const look = new THREE.Vector3();
-const headPos = new THREE.Vector3();
-const fadeRay = new THREE.Raycaster();
+const scratch = new THREE.Vector3()
+const look = new THREE.Vector3()
+const headPosition = new THREE.Vector3()
+const fadeRaycaster = new THREE.Raycaster()
+const ARRIVED_M = 1e-3
 
-const stepKeys = (dt) => {
-	const k = (...codes) => (codes.some((c) => held.has(c)) ? 1 : 0);
-	const f = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown');
-	const r = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft');
-	if (!f && !r) return false;
-	if (path.length) {
-		if (!S.keyCancelsWalk) return false;
-		cancelWalk();
-	}
-	let dx, dz;
-	if (S.keyMode === 'camera') {
-		const az = controls.azimuthAngle;
-		const fx = -Math.sin(az), fz = -Math.cos(az); // camera forward on the ground
-		dx = fx * f + -fz * r;
-		dz = fz * f + fx * r;
-		const len = Math.hypot(dx, dz);
-		dx /= len; dz /= len;
-		yawGoal = Math.atan2(dx, dz);
-	} else {
-		yawGoal = pcYaw -= r * S.tankTurnDeg * DEG * dt;
-		if (!f) return true;
-		dx = Math.sin(pcYaw) * f; dz = Math.cos(pcYaw) * f;
-	}
-	const from = pc.position;
-	const start = snap(from.x, from.z);
-	// moveAlongSurface slides along walls instead of stopping at them
-	const res = query.moveAlongSurface(start.polyRef, from, { x: from.x + dx * S.speed * dt, y: from.y, z: from.z + dz * S.speed * dt });
-	if (res.success) pc.position.set(res.resultPosition.x, res.resultPosition.y, res.resultPosition.z);
-	return true;
-};
+function wrapAngle (angle) {
+  return Math.atan2(Math.sin(angle), Math.cos(angle))
+}
 
-const turnToward = (yaw, target, dt) => yaw + wrap(target - yaw) * Math.min(1, S.turnRate * dt);
+function turnToward (_) {
+  return _.yaw + wrapAngle(_.target - _.yaw) * Math.min(1, tune.turnRate * _.dt)
+}
 
-const stepWalk = (dt) => {
-	if (!path.length) return false;
-	let budget = S.speed * dt;
-	while (budget > 0 && path.length) {
-		const p = path[0];
-		tmp.set(p.x - pc.position.x, 0, p.z - pc.position.z);
-		const d = tmp.length();
-		if (d < 1e-3) { pc.position.y = p.y; path.shift(); continue; }
-		yawGoal = Math.atan2(tmp.x, tmp.z);
-		const s = Math.min(budget, d);
-		pc.position.addScaledVector(tmp.normalize(), s);
-		pc.position.y = p.y;
-		budget -= s;
-		if (s === d) path.shift();
-	}
-	if (walkTarget && flatDist(walkTarget) <= S.reach) {
-		const t = walkTarget;
-		cancelWalk();
-		yawGoal = Math.atan2(t.box.getCenter(tmp).x - pc.position.x, tmp.z - pc.position.z);
-		openPanel(t);
-	}
-	if (!path.length) { walkTarget = null; marker.visible = false; }
-	return true;
-};
+function getHeldAxis (codeList) {
+  return codeList.some(code => heldCodes.has(code)) ? 1 : 0
+}
 
-const stepFacing = () => {
-	camera.getWorldDirection(look);
-	head.getWorldPosition(headPos);
-	let best = null, bestAngle = S.coneDeg * DEG;
-	for (const t of things) {
-		if (flatDist(t) > S.fReach) continue;
-		const a = look.angleTo(t.box.getCenter(tmp).sub(headPos));
-		if (a <= bestAngle) { best = t; bestAngle = a; }
-	}
-	faced = best;
-	for (const t of things) t.mesh.material.emissive.setHex(t === walkTarget ? 0x804000 : t === faced ? 0x203080 : 0);
-	promptEl.style.display = faced && !panelThing && !phoneOpen ? 'block' : 'none';
-	if (faced) promptEl.textContent = `[F] ${faced.name}`;
-	// head follows the look direction, within a neck limit
-	const lookYaw = Math.atan2(look.x, look.z);
-	const lookPitch = Math.asin(THREE.MathUtils.clamp(look.y, -1, 1));
-	const lim = S.headMaxYawDeg * DEG;
-	head.rotation.order = 'YXZ';
-	head.rotation.y = S.headTurns ? THREE.MathUtils.clamp(wrap(lookYaw - pcYaw), -lim, lim) : 0;
-	head.rotation.x = S.headTurns ? THREE.MathUtils.clamp(-lookPitch, -0.6, 0.6) : 0;
-};
+function moveByKeys (_) {
+  const { forward, right, dt } = _
+  let dx = 0
+  let dz = 0
+  if (tune.keyMode === 'camera') {
+    // camera forward on the ground; right is forward turned a quarter clockwise
+    const fx = -Math.sin(controls.azimuthAngle)
+    const fz = -Math.cos(controls.azimuthAngle)
+    const length = Math.hypot(fx * forward - fz * right, fz * forward + fx * right)
+    dx = (fx * forward - fz * right) / length
+    dz = (fz * forward + fx * right) / length
+    yawGoal = Math.atan2(dx, dz)
+  } else {
+    pcYaw -= right * tune.tankTurnDeg * DEG * dt
+    yawGoal = pcYaw
+    dx = Math.sin(pcYaw) * forward
+    dz = Math.cos(pcYaw) * forward
+  }
+  if (dx !== 0 || dz !== 0) {
+    const from = pc.position
+    const stride = tune.speed * dt
+    // moveAlongSurface slides along walls instead of stopping at them
+    const result = query.moveAlongSurface(snap(from).polyRef, from, { x: from.x + dx * stride, y: from.y, z: from.z + dz * stride })
+    if (result.success) {
+      pc.position.copy(result.resultPosition)
+    }
+  }
+}
 
-const stepFade = () => {
-	if (S.wallMode !== 'fade') return;
-	const occluders = [...walls, ...obstacles, ...(S.roof ? [roof] : [])];
-	for (const m of occluders) m.material.opacity = 1;
-	const target = controls.getTarget(tmp);
-	const toCam = camera.position.clone().sub(target);
-	fadeRay.set(target, toCam.clone().normalize());
-	fadeRay.far = toCam.length();
-	for (const h of fadeRay.intersectObjects(occluders, false)) h.object.material.opacity = 0.25;
-};
+function stepKeys (dt) {
+  const forward = getHeldAxis(FORWARD_CODES) - getHeldAxis(BACK_CODES)
+  const right = getHeldAxis(RIGHT_CODES) - getHeldAxis(LEFT_CODES)
+  const bWantsMove = forward !== 0 || right !== 0
+  if (bWantsMove && tune.bKeyCancelsWalk) {
+    cancelWalk()
+  }
+  const bMoves = bWantsMove && !IS_AN_ARRAY_AND_NOT_EMPTY(path)
+  if (bMoves) {
+    moveByKeys({ forward, right, dt })
+  }
+  return bMoves
+}
+
+function stepWalk (dt) {
+  const bWalking = IS_AN_ARRAY_AND_NOT_EMPTY(path)
+  let budget = tune.speed * dt
+  while (budget > 0 && IS_AN_ARRAY_AND_NOT_EMPTY(path)) {
+    const [waypoint] = path
+    scratch.set(waypoint.x - pc.position.x, 0, waypoint.z - pc.position.z)
+    const distance = scratch.length()
+    const stride = Math.min(budget, distance)
+    if (distance > ARRIVED_M) {
+      yawGoal = Math.atan2(scratch.x, scratch.z)
+      pc.position.addScaledVector(scratch.normalize(), stride)
+    }
+    pc.position.y = waypoint.y
+    budget -= stride
+    if (stride === distance) {
+      path.shift()
+    }
+  }
+  if (IS_SET(walkTarget) && getFlatDistance(walkTarget) <= tune.reach) {
+    const thing = walkTarget
+    cancelWalk()
+    const center = thing.box.getCenter(new THREE.Vector3())
+    yawGoal = Math.atan2(center.x - pc.position.x, center.z - pc.position.z)
+    openPanel(thing)
+  }
+  if (!IS_AN_ARRAY_AND_NOT_EMPTY(path)) {
+    walkTarget = null
+    marker.visible = false
+  }
+  return bWalking
+}
+
+function getGlow (thing) {
+  return (thing === walkTarget && WALK_TARGET_GLOW) || (thing === faced && FACED_GLOW) || 0
+}
+
+function stepFacing () {
+  camera.getWorldDirection(look)
+  head.getWorldPosition(headPosition)
+  let best = null
+  let bestAngle = tune.coneDeg * DEG
+  for (const thing of things) {
+    if (getFlatDistance(thing) <= tune.fReach) {
+      const angle = look.angleTo(thing.box.getCenter(scratch).sub(headPosition))
+      if (angle <= bestAngle) {
+        best = thing
+        bestAngle = angle
+      }
+    }
+  }
+  faced = best
+  for (const thing of things) {
+    thing.mesh.material.emissive.setHex(getGlow(thing))
+  }
+  promptElement.style.display = (IS_SET(faced) && !IS_SET(panelThing) && !bPhoneOpen) ? 'block' : 'none'
+  promptElement.textContent = `[F] ${OR_DASH(faced?.name)}`
+  // head follows the look direction, within a neck limit
+  const neckLimit = tune.headMaxYawDeg * DEG
+  const lookPitch = Math.asin(clamp(look.y, -1, 1))
+  head.rotation.y = tune.bHeadTurns ? clamp(wrapAngle(Math.atan2(look.x, look.z) - pcYaw), -neckLimit, neckLimit) : 0
+  head.rotation.x = tune.bHeadTurns ? clamp(-lookPitch, -0.6, 0.6) : 0
+}
+
+function stepFade () {
+  if (tune.wallMode === 'fade') {
+    const occluderList = getOccluderList()
+    for (const mesh of occluderList) {
+      mesh.material.opacity = 1
+    }
+    const target = controls.getTarget(new THREE.Vector3())
+    const toCamera = camera.position.clone().sub(target)
+    fadeRaycaster.set(target, toCamera.clone().normalize())
+    fadeRaycaster.far = toCamera.length()
+    for (const hit of fadeRaycaster.intersectObjects(occluderList, false)) {
+      hit.object.material.opacity = FADED_OPACITY
+    }
+  }
+}
 
 // ---------- readout ----------
-const stateEl = document.getElementById('state');
-let frames = 0, fpsT = 0, fps = 0;
-const readout = () => {
-	const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-	stateEl.textContent = [
-		`fps ${fps}   DPR ${renderer.getPixelRatio().toFixed(2)} (device ${devicePixelRatio.toFixed(2)})   buffer ${size.x}x${size.y}`,
-		`vFov ${camera.fov.toFixed(1)}°   dist ${controls.distance.toFixed(2)}   az ${(controls.azimuthAngle / DEG).toFixed(0)}°   polar ${(controls.polarAngle / DEG).toFixed(0)}°`,
-		`PC ${pc.position.x.toFixed(1)}, ${pc.position.z.toFixed(1)}   ${path.length ? (walkTarget ? `walking → ${walkTarget.name}` : 'walking') : 'idle'}`,
-		`faced ${faced?.name ?? '-'}   panel ${panelThing?.name ?? '-'}   phone ${phoneOpen ? 'held' : 'holstered'}`,
-		`last gesture ${lastGesture}   keys ${[...held].join(' ') || '-'}`,
-	].join('\n');
-};
+const stateElement = document.getElementById('state')
+let frameCount = 0
+let fpsSeconds = 0
+let fps = 0
 
-const timer = new THREE.Timer();
-renderer.setAnimationLoop((now) => {
-	timer.update(now);
-	const dt = Math.min(timer.getDelta(), 0.1);
-	let keyMoved = false, walked = false;
-	if (!phoneOpen) {
-		keyMoved = stepKeys(dt);
-		walked = stepWalk(dt);
-	}
-	pcYaw = turnToward(pcYaw, yawGoal, dt);
-	pc.rotation.y = pcYaw;
-	controls.moveTo(pc.position.x, pc.position.y + S.targetHeight, pc.position.z, S.followLag);
-	if ((S.follow === 'behind-on-keys' && keyMoved) || (S.follow === 'behind-always' && (keyMoved || walked))) {
-		const az = controls.azimuthAngle;
-		controls.rotateAzimuthTo(az + wrap(pcYaw + Math.PI - az) * Math.min(1, S.behindRate * dt), false);
-	}
-	controls.update(dt);
-	stepFade();
-	stepFacing();
-	renderer.render(scene, camera);
-	frames++;
-	fpsT += dt;
-	if (fpsT >= 0.5) { fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; readout(); }
-});
+function getWalkLabel () {
+  return IS_AN_ARRAY_AND_NOT_EMPTY(path) ? `walking${IS_SET(walkTarget) ? ` → ${walkTarget.name}` : ''}` : 'idle'
+}
+
+function readout () {
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2())
+  stateElement.textContent = [
+    `fps ${fps}   DPR ${renderer.getPixelRatio().toFixed(2)} (device ${devicePixelRatio.toFixed(2)})   buffer ${size.x}x${size.y}`,
+    `vFov ${camera.fov.toFixed(1)}°   dist ${controls.distance.toFixed(2)}   az ${(controls.azimuthAngle / DEG).toFixed(0)}°   polar ${(controls.polarAngle / DEG).toFixed(0)}°`,
+    `PC ${pc.position.x.toFixed(1)}, ${pc.position.z.toFixed(1)}   ${getWalkLabel()}`,
+    `faced ${OR_DASH(faced?.name)}   panel ${OR_DASH(panelThing?.name)}   phone ${bPhoneOpen ? 'held' : 'holstered'}`,
+    `last gesture ${lastGesture}   keys ${OR_DASH([...heldCodes].join(' '))}`,
+  ].join('\n')
+}
+
+const timer = new THREE.Timer()
+renderer.setAnimationLoop(now => {
+  timer.update(now)
+  const dt = Math.min(timer.getDelta(), MAX_FRAME_S)
+  const bKeyMoved = !bPhoneOpen && stepKeys(dt)
+  const bWalked = !bPhoneOpen && stepWalk(dt)
+  pcYaw = turnToward({ yaw: pcYaw, target: yawGoal, dt })
+  pc.rotation.y = pcYaw
+  controls.moveTo(pc.position.x, pc.position.y + tune.targetHeight, pc.position.z, tune.bFollowLag)
+  const bSwingBehind = (tune.follow === 'behind-on-keys' && bKeyMoved) || (tune.follow === 'behind-always' && (bKeyMoved || bWalked))
+  if (bSwingBehind) {
+    const azimuth = controls.azimuthAngle
+    controls.rotateAzimuthTo(azimuth + wrapAngle(pcYaw + Math.PI - azimuth) * Math.min(1, tune.behindRate * dt), false)
+  }
+  controls.update(dt)
+  stepFade()
+  stepFacing()
+  renderer.render(scene, camera)
+  frameCount += 1
+  fpsSeconds += dt
+  if (fpsSeconds >= READOUT_EVERY_S) {
+    fps = Math.round(frameCount / fpsSeconds)
+    frameCount = 0
+    fpsSeconds = 0
+    readout()
+  }
+})
 
 // ---------- tuning panel ----------
-const gui = new GUI({ title: 'PROTOTYPE #8 tuning' });
-const cam = gui.addFolder('Camera');
-cam.add(S, 'minDist', 0.5, 5, 0.1);
-cam.add(S, 'maxDist', 2, 20, 0.5);
-cam.add(S, 'targetHeight', 0.5, 2.2, 0.05);
-cam.add(S, 'shoulderX', -1.5, 1.5, 0.05);
-cam.add(S, 'shoulderY', -1, 1, 0.05);
-cam.add(S, 'rotateSpeed', 0.2, 3, 0.05).name('orbit sensitivity');
-cam.add(S, 'dollySpeed', 0.2, 3, 0.05).name('zoom sensitivity');
-cam.add(S, 'smoothTime', 0, 1, 0.01);
-cam.add(S, 'draggingSmoothTime', 0, 0.5, 0.01);
-cam.add(S, 'minPolarDeg', 0, 90, 1);
-cam.add(S, 'maxPolarDeg', 60, 170, 1);
-cam.add(S, 'followLag').name('follow with lag');
-cam.add(S, 'wallMode', ['pull-in', 'fade', 'none']).name('wall between cam and PC');
-cam.add(S, 'roof').name('room roof');
-cam.add(S, 'showNavMesh');
-cam.onChange(applyCamera);
-const view = gui.addFolder('View');
-view.add(S, 'hFov', 60, 140, 1).name('horizontal FOV');
-view.add(S, 'vFovMax', 50, 140, 1).name('vertical FOV cap (portrait)');
-view.add(S, 'dprCap', 0.5, 3, 0.25).name('pixel ratio cap');
-// keyboard lock keeps Esc for the game in fullscreen (Chromium only; hold Esc to leave)
-view.add({ fullscreen: () => document.documentElement.requestFullscreen?.().then(() => navigator.keyboard?.lock?.(['Escape'])) }, 'fullscreen');
-view.onChange(resize);
-const tap = gui.addFolder('Tap vs orbit');
-tap.add(S, 'tapMaxMs', 50, 800, 10);
-tap.add(S, 'tapMaxPx', 1, 40, 1);
-const mv = gui.addFolder('Move and reach');
-mv.add(S, 'speed', 1, 8, 0.1).name('PC speed m/s');
-mv.add(S, 'turnRate', 2, 30, 1).name('PC turn rate');
-mv.add(S, 'reach', 0.3, 3, 0.05).name('click reach m');
-const keys = gui.addFolder('Keyboard');
-keys.add(S, 'keyMode', ['camera', 'tank']).name('movement relative to');
-keys.add(S, 'follow', ['stay', 'behind-on-keys', 'behind-always']).name('camera during movement');
-keys.add(S, 'behindRate', 0.5, 10, 0.1).name('swing-behind rate');
-keys.add(S, 'tankTurnDeg', 45, 360, 5).name('tank turn °/s');
-keys.add(S, 'keyCancelsWalk').name('key cancels click walk');
-const face = gui.addFolder('Facing (F / Enter)');
-face.add(S, 'coneDeg', 5, 90, 1).name('cone half-angle °');
-face.add(S, 'fReach', 0.3, 3, 0.05).name('F reach m');
-face.add(S, 'headTurns');
-face.add(S, 'headMaxYawDeg', 0, 120, 5);
-gui.add(S, 'phoneCamera', ['none', 'closer']).name('camera when phone held');
-gui.add({ copy: () => prompt('Settings (copy this)', JSON.stringify(S)) }, 'copy').name('copy settings');
-if (innerWidth < 700) gui.close();
+async function enterFullscreen () {
+  await document.documentElement.requestFullscreen?.()
+  // keyboard lock keeps Esc for the game in fullscreen (Chromium only; hold Esc to leave)
+  await navigator.keyboard?.lock?.(['Escape'])
+}
 
-applyCamera();
-resize();
-window.proto = { S, things, pc, camera, controls }; // console poking and the smoke test
+const gui = new GUI({ title: 'PROTOTYPE #8 tuning' })
+const cameraFolder = gui.addFolder('Camera')
+cameraFolder.add(tune, 'minDist', 0.5, 5, 0.1)
+cameraFolder.add(tune, 'maxDist', 2, 20, 0.5)
+cameraFolder.add(tune, 'targetHeight', 0.5, 2.2, 0.05)
+cameraFolder.add(tune, 'shoulderX', -1.5, 1.5, 0.05)
+cameraFolder.add(tune, 'shoulderY', -1, 1, 0.05)
+cameraFolder.add(tune, 'rotateSpeed', 0.2, 3, 0.05).name('orbit sensitivity')
+cameraFolder.add(tune, 'dollySpeed', 0.2, 3, 0.05).name('zoom sensitivity')
+cameraFolder.add(tune, 'smoothTime', 0, 1, 0.01)
+cameraFolder.add(tune, 'draggingSmoothTime', 0, 0.5, 0.01)
+cameraFolder.add(tune, 'minPolarDeg', 0, 90, 1)
+cameraFolder.add(tune, 'maxPolarDeg', 60, 170, 1)
+cameraFolder.add(tune, 'bFollowLag').name('follow with lag')
+cameraFolder.add(tune, 'wallMode', ['pull-in', 'fade', 'none']).name('wall between cam and PC')
+cameraFolder.add(tune, 'bRoof').name('room roof')
+cameraFolder.add(tune, 'bShowNavMesh').name('show navmesh')
+cameraFolder.onChange(applyCamera)
+const viewFolder = gui.addFolder('View')
+viewFolder.add(tune, 'hFov', 60, 140, 1).name('horizontal FOV')
+viewFolder.add(tune, 'vFovMax', 50, 140, 1).name('vertical FOV cap (portrait)')
+viewFolder.add(tune, 'dprCap', 0.5, 3, 0.25).name('pixel ratio cap')
+viewFolder.add({ fullscreen: enterFullscreen }, 'fullscreen')
+viewFolder.onChange(resize)
+const tapFolder = gui.addFolder('Tap vs orbit')
+tapFolder.add(tune, 'tapMaxMs', 50, 800, 10)
+tapFolder.add(tune, 'tapMaxPx', 1, 40, 1)
+const moveFolder = gui.addFolder('Move and reach')
+moveFolder.add(tune, 'speed', 1, 8, 0.1).name('PC speed m/s')
+moveFolder.add(tune, 'turnRate', 2, 30, 1).name('PC turn rate')
+moveFolder.add(tune, 'reach', 0.3, 3, 0.05).name('click reach m')
+const keyFolder = gui.addFolder('Keyboard')
+keyFolder.add(tune, 'keyMode', ['camera', 'tank']).name('movement relative to')
+keyFolder.add(tune, 'follow', ['stay', 'behind-on-keys', 'behind-always']).name('camera during movement')
+keyFolder.add(tune, 'behindRate', 0.5, 10, 0.1).name('swing-behind rate')
+keyFolder.add(tune, 'tankTurnDeg', 45, 360, 5).name('tank turn °/s')
+keyFolder.add(tune, 'bKeyCancelsWalk').name('key cancels click walk')
+const faceFolder = gui.addFolder('Facing (F / Enter)')
+faceFolder.add(tune, 'coneDeg', 5, 90, 1).name('cone half-angle °')
+faceFolder.add(tune, 'fReach', 0.3, 3, 0.05).name('F reach m')
+faceFolder.add(tune, 'bHeadTurns').name('head turns')
+faceFolder.add(tune, 'headMaxYawDeg', 0, 120, 5)
+gui.add(tune, 'phoneCamera', ['none', 'closer']).name('camera when phone held')
+gui.add({ copy: () => prompt('Settings (copy this)', JSON.stringify(tune)) }, 'copy').name('copy settings')
+if (innerWidth < 700) {
+  gui.close()
+}
+
+applyCamera()
+resize()
+window.proto = { tune, things, pc, camera, controls } // console poking and the smoke test

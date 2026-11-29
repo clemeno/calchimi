@@ -1,0 +1,89 @@
+// PROTOTYPE, throwaway (#17): the Material 3 theme, the scene picture, and the overlay sizes each variant gives its panels
+@use '@angular/material' as mat;
+
+html {
+  height: 100%;
+  @include mat.theme((
+    color: (primary: mat.$azure-palette, tertiary: mat.$blue-palette),
+    typography: Roboto,
+    density: 0
+  ));
+}
+
+body {
+  color-scheme: light;
+  background: #9cc6e8;
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-medium);
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+// a screenshot of the Plot prototype (#16) stands in for the live 3D scene
+.scene {
+  position: absolute;
+  inset: 0;
+  background: url('/scene-wide.png') center / cover;
+}
+
+@media (orientation: portrait) {
+  .scene { background-image: url('/scene-tall.png'); }
+}
+
+// a bottom sheet hides the PC: the game would frame the camera above it (a view offset); the picture moves up instead
+.scene { transition: transform 200ms ease-out; }
+.scene.lift { transform: translateY(-22%); }
+.scene.lift-tall { transform: translateY(-34%); }
+body { background: linear-gradient(#9cc6e8 50%, #7fae5a 50%); }
+
+// the bottom sheets: Material caps them at 80vh with a min-width; each variant sets its own
+.a-sheet .mat-bottom-sheet-container,
+.c-sheet .mat-bottom-sheet-container {
+  padding: 0 0 env(safe-area-inset-bottom);
+  min-width: 0 !important;
+  display: flex;
+  flex-direction: column;
+}
+
+.a-sheet { width: 100vw; }
+.a-sheet .mat-bottom-sheet-container { width: 100vw; max-width: 100vw !important; max-height: 70dvh; }
+.a-sheet-consultation .mat-bottom-sheet-container { height: 88dvh; max-height: 88dvh; }
+
+.c-sheet { width: min(720px, 100vw); }
+.c-sheet .mat-bottom-sheet-container { width: min(720px, 100vw); max-width: 100vw !important; max-height: 55dvh; }
+.c-sheet-consultation { width: min(1200px, 100vw); }
+.c-sheet-consultation .mat-bottom-sheet-container { width: min(1200px, 100vw); height: 60dvh; max-height: 60dvh; }
+
+@media (max-height: 479.98px) {
+  .c-sheet .mat-bottom-sheet-container,
+  .c-sheet-consultation .mat-bottom-sheet-container { height: 92dvh; max-height: 92dvh; }
+}
+
+@media (max-width: 599.98px) {
+  .c-sheet-consultation .mat-bottom-sheet-container { height: 80dvh; max-height: 80dvh; }
+}
+
+// C's stepper fills the sheet and scrolls inside each step
+.c-sheet-consultation .mat-horizontal-stepper-wrapper { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.c-sheet-consultation .mat-horizontal-content-container { flex: 1; min-height: 0; padding: 0; position: relative; }
+.c-sheet-consultation .mat-horizontal-stepper-content-current { position: absolute; inset: 0 16px 8px; }
+.c-sheet-consultation .mat-horizontal-stepper-header-container { flex: none; padding: 0 8px; }
+.c-sheet-consultation .mat-horizontal-stepper-header { height: 48px; padding: 0 12px; }
+
+@media (max-width: 599.98px) {
+  .c-sheet-consultation .mat-horizontal-stepper-header { padding: 0 4px; }
+  .c-sheet-consultation .mat-stepper-horizontal-line { min-width: 8px; margin: 0 -8px; }
+}
+
+// B's full-screen dialog has no rounded corners; its tabs fill the height
+.mat-mdc-dialog-container { --mat-dialog-container-max-width: 100vw; }
+.mat-mdc-dialog-surface:has(app-panel-b) { display: flex; flex-direction: column; }
+app-consult-b .mat-mdc-tab-body-wrapper { flex: 1; }
+app-consult-b mat-tab-group.body { display: flex; flex-direction: column; }
+app-moves-b .mat-mdc-tab-group { display: flex; flex-direction: column; }
+app-moves-b .mat-mdc-tab-body-wrapper { flex: 1; min-height: 0; }
+
+// the Material Symbols icon font, not the older Material Icons
+.material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400; }

@@ -1,0 +1,26 @@
+# the root lint (every .js and .ts file), then calchfront's lint, typecheck, tests and build
+name: check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            calchfront/package-lock.json
+      # the root lint loads calchfront's config and its angular-eslint, so both installs come first
+      - run: npm ci
+      - run: npm ci
+        working-directory: calchfront
+      - run: npm run lint
+      - run: npm run check
+        working-directory: calchfront

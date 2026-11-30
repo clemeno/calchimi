@@ -1,0 +1,197 @@
+import { IS_SET } from 'cme-utils'
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Vector3 } from 'three'
+import type { PanelTarget } from './game.service'
+
+// the Plot (spec #19, Plot layout), from buildRoadside() on the prototype/plot-layout branch: x east, z south, the road along the south edge
+
+export interface Plot {
+  // every mesh on the Plot, for the scene and for click raycasts
+  group: Group
+  // the meshes the navmesh is built from: the Plot's ground and what stands on it
+  navInputList: Mesh[]
+  // the meshes that pull the camera in front of them: the ground, walls, roof, hedge and furniture
+  colliderList: Mesh[]
+  // where the PC appears on load, on the path outside the front door
+  start: Vector3
+}
+
+interface Point {
+  x: number
+  z: number
+}
+
+interface Box extends Point {
+  w: number
+  h: number
+  d: number
+  // the bottom's height; boxes stand on the ground by default
+  y?: number
+  color: number
+}
+
+// an opening in a wall line, centered at `at` along it
+interface Gap {
+  at: number
+  w?: number
+}
+
+const PLOT = { x0: -10, z0: -20, x1: 10, z1: 16 }
+const HOUSE = { x0: -8, z0: -7, x1: 8, z1: 3 }
+const WALL_H = 2.6
+const WALL_T = 0.2
+const DOOR_W = 1.4
+const GATE_W = 2
+const HEDGE_H = 1
+const PATH_W = 1.2
+const MIN_SEGMENT_M = 0.05
+const EMPTY_SETUP_OPACITY = 0.3
+const SETUP_Z = -6.55
+const BED = { w: 1.2, h: 0.45, d: 2.4, color: 0x6b4a2b }
+const CHAIR = { w: 0.5, h: 0.45, d: 0.5, color: 0x8a5a2b }
+const TABLE = { w: 1, h: 0.9, d: 0.6 }
+
+const COLOR = {
+  ground: 0x7fae5a,
+  wall: 0xe8dcc4,
+  roof: 0xa0522d,
+  floor: 0xc9a77c,
+  hedge: 0x3f6f2f,
+  path: 0xd8c8a0,
+  road: 0x606060,
+  mat: 0x8b6b4a,
+}
+
+/**
+ * Builds the Plot from primitive shapes: the hedge and gate, the path, the house with its rooms, the Garden's Beds and the furniture.
+ * @returns The Plot's meshes, sorted by what the navmesh and the camera need
+ * @example
+ * ```typescript
+ * const plot = BUILD_PLOT()
+ * scene.add(plot.group)
+ * ```
+ */
+export function BUILD_PLOT (): Plot {
+  const group = new Group()
+  const navInputList: Mesh[] = []
+  const colliderList: Mesh[] = []
+
+  function addBox (_: Box): Mesh<BoxGeometry, MeshStandardMaterial> {
+    const { w, h, d, x, z, color } = _
+    const mesh = new Mesh(new BoxGeometry(w, h, d), new MeshStandardMaterial({ color }))
+    mesh.position.set(x, (_.y ?? 0) + h / 2, z)
+    group.add(mesh)
+    return mesh
+  }
+
+  // walls, the hedge and furniture: walking goes around them, and the camera stays in front of them
+  function addSolid (_: Box): Mesh<BoxGeometry, MeshStandardMaterial> {
+    const mesh = addBox(_)
+    navInputList.push(mesh)
+    colliderList.push(mesh)
+    return mesh
+  }
+
+  // a clickable piece of furniture
+  function addThing (_: Box & PanelTarget & { bEmpty?: boolean }): void {
+    const mesh = addSolid(_)
+    mesh.userData = { kind: _.kind, id: _.id }
+    if (_.bEmpty === true) {
+      mesh.material.transparent = true
+      mesh.material.opacity = EMPTY_SETUP_OPACITY
+    }
+  }
+
+  // a clickable object hung on the south face of the wall running east-west at `wallZ`: it blocks nothing on the floor
+  function addOnWall (_: Omit<Box, 'z'> & PanelTarget & { wallZ: number }): void {
+    addBox({ ..._, z: _.wallZ + WALL_T / 2 + _.d / 2 }).userData = { kind: _.kind, id: _.id }
+  }
+
+  // an axis-aligned wall from `from` to `to`, cut by its gaps (in ascending order)
+  function addWallLine (_: { from: Point, to: Point, gapList?: Gap[], h?: number, color?: number }): void {
+    const bAlongX = _.from.z === _.to.z
+    const h = _.h ?? WALL_H
+    const color = _.color ?? COLOR.wall
+    const fixed = bAlongX ? _.from.z : _.from.x
+    const end = (bAlongX ? _.to.x : _.to.z) + WALL_T / 2
+    const cutList = (_.gapList ?? []).map(gap => ({ from: gap.at - (gap.w ?? DOOR_W) / 2, to: gap.at + (gap.w ?? DOOR_W) / 2 }))
+    let start = (bAlongX ? _.from.x : _.from.z) - WALL_T / 2
+    for (const cut of [...cutList, { from: end, to: end }]) {
+      const length = cut.from - start
+      if (length > MIN_SEGMENT_M) {
+        const mid = start + length / 2
+        addSolid(bAlongX ? { w: length, h, d: WALL_T, x: mid, z: fixed, color } : { w: WALL_T, h, d: length, x: fixed, z: mid, color })
+      }
+      start = cut.to
+    }
+  }
+
+  // the four sides of a rectangle, the north and south ones cut by their gaps
+  function addWallRectangle (_: typeof PLOT & { northGapList: Gap[], southGapList: Gap[], h?: number, color?: number }): void {
+    const { x0, z0, x1, z1, h, color } = _
+    addWallLine({ from: { x: x0, z: z0 }, to: { x: x1, z: z0 }, gapList: _.northGapList, h, color })
+    addWallLine({ from: { x: x0, z: z1 }, to: { x: x1, z: z1 }, gapList: _.southGapList, h, color })
+    addWallLine({ from: { x: x0, z: z0 }, to: { x: x0, z: z1 }, h, color })
+    addWallLine({ from: { x: x1, z: z0 }, to: { x: x1, z: z1 }, h, color })
+  }
+
+  // decoration: flat strips you walk over
+  function addPath (pointList: Point[]): void {
+    for (const [index, to] of pointList.entries()) {
+      const from = pointList[index - 1]
+      if (IS_SET(from)) {
+        addBox({ w: Math.abs(to.x - from.x) + PATH_W, h: 0.02, d: Math.abs(to.z - from.z) + PATH_W, x: (from.x + to.x) / 2, z: (from.z + to.z) / 2, color: COLOR.path })
+      }
+    }
+  }
+
+  // the ground runs past the hedge to the horizon; only the Plot's own ground is walkable
+  const ground = new Mesh(new PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new MeshStandardMaterial({ color: COLOR.ground }))
+  group.add(ground)
+  colliderList.push(ground)
+  const plotGround = new Mesh(new PlaneGeometry(PLOT.x1 - PLOT.x0, PLOT.z1 - PLOT.z0).rotateX(-Math.PI / 2).translate((PLOT.x0 + PLOT.x1) / 2, 0, (PLOT.z0 + PLOT.z1) / 2))
+  plotGround.visible = false
+  group.add(plotGround)
+  navInputList.push(plotGround)
+
+  // the hedge, with the gate Patients come in by, and the road past it
+  addWallRectangle({ ...PLOT, northGapList: [], southGapList: [{ at: -4, w: GATE_W }], h: HEDGE_H, color: COLOR.hedge })
+  addBox({ w: 26, h: 0.02, d: 4, x: 0, z: 18.5, color: COLOR.road })
+  addPath([{ x: -4, z: 16 }, { x: -4, z: 3 }])
+  addPath([{ x: -4, z: 6 }, { x: 4, z: 6 }, { x: 4, z: 3 }])
+
+  // the house: the Consultation room's door and the front door on the south side, the back door to the Garden on the north side
+  addBox({ w: HOUSE.x1 - HOUSE.x0, h: 0.01, d: HOUSE.z1 - HOUSE.z0, x: (HOUSE.x0 + HOUSE.x1) / 2, z: (HOUSE.z0 + HOUSE.z1) / 2, color: COLOR.floor })
+  addWallRectangle({ ...HOUSE, northGapList: [{ at: 0 }], southGapList: [{ at: -4 }, { at: 4 }] })
+  // the Laboratory behind the front rooms, joined to the living room only
+  addWallLine({ from: { x: HOUSE.x0, z: -2 }, to: { x: HOUSE.x1, z: -2 }, gapList: [{ at: 5.5 }] })
+  // the Consultation room (west) and the living room (east)
+  addWallLine({ from: { x: 0, z: -2 }, to: { x: 0, z: HOUSE.z1 }, gapList: [{ at: 0.5 }] })
+  const roof = addBox({ w: HOUSE.x1 - HOUSE.x0 + 0.6, h: 0.2, d: HOUSE.z1 - HOUSE.z0 + 0.6, x: (HOUSE.x0 + HOUSE.x1) / 2, y: WALL_H, z: (HOUSE.z0 + HOUSE.z1) / 2, color: COLOR.roof })
+  colliderList.push(roof)
+
+  // the Laboratory: the 5 Setup spots along the back wall, either side of the back door; the Drying rack and the Teapot are installed at the start
+  addThing({ kind: 'setup', id: 'drying-rack', w: 1.5, h: 1.6, d: 0.5, x: -6, z: -6.6, color: 0xc8a060 })
+  addThing({ kind: 'setup', id: 'mortar-and-pestle', ...TABLE, x: -4, z: SETUP_Z, color: 0x8a8a8a, bEmpty: true })
+  addThing({ kind: 'setup', id: 'teapot', ...TABLE, x: -2.2, z: SETUP_Z, color: 0x7a4a3a })
+  addThing({ kind: 'setup', id: 'maceration-jar', ...TABLE, x: 2.2, z: SETUP_Z, color: 0x6a8fb0, bEmpty: true })
+  addThing({ kind: 'setup', id: 'still', w: 1, h: 1.5, d: 1, x: 4.5, z: -6.35, color: 0xb87333, bEmpty: true })
+
+  // the Consultation room: the desk, the calendar and clock on the wall shared with the Laboratory, the 4 waiting chairs along the outer wall
+  addSolid({ w: 1.4, h: 0.75, d: 0.7, x: -3.5, z: -0.5, color: CHAIR.color })
+  addOnWall({ kind: 'calendar', id: 'calendar', w: 0.6, h: 0.5, d: 0.05, x: -6.2, y: 1.2, wallZ: -2, color: 0xffffff })
+  addOnWall({ kind: 'clock', id: 'clock', w: 0.35, h: 0.35, d: 0.05, x: -5.3, y: 1.3, wallZ: -2, color: 0x303030 })
+  for (const z of [-0.6, 0.2, 1, 1.8]) {
+    addSolid({ ...CHAIR, x: -7.55, z })
+  }
+
+  // the living room: the Couch; the Parcel spot is the mat just outside the front door
+  addThing({ kind: 'couch', id: 'couch', w: 0.9, h: 0.9, d: 2, x: 7.45, z: 0.5, color: 0x6a5acd })
+  addBox({ w: 0.9, h: 0.01, d: 0.6, x: 5.3, z: 3.7, color: COLOR.mat })
+
+  // the Garden: 6 Beds in one row, 3 m apart
+  for (const [index, x] of [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5].entries()) {
+    addThing({ kind: 'bed', id: `bed-${index + 1}`, ...BED, x, z: -12 })
+  }
+
+  return { group, navInputList, colliderList, start: new Vector3(4, 0, 5) }
+}

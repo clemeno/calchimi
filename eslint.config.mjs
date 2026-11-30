@@ -57,6 +57,15 @@ const restrictedSyntax = [
     message: 'TypeScript enum is forbidden — use export const values instead. No magic numbers or strings, just named constants.',
   },
   {
+    selector: 'BinaryExpression[operator=/^[!=]==$/] > :matches(Identifier[name="undefined"], Literal[raw="null"])',
+    message: 'test for null or undefined with IS_SET(x) from cme-utils, a type guard.',
+  },
+  {
+    // a destructuring default fills undefined only and lets null through
+    selector: 'ObjectPattern > Property > AssignmentPattern',
+    message: 'default with nullish coalescing (_.y ?? 0), not a destructuring default.',
+  },
+  {
     // a Buffer is a Uint8Array<ArrayBufferLike>: an input typed Uint8Array<ArrayBuffer> refuses it (interfaces mirroring Web Crypto keep their narrow types)
     selector: ':function > .params TSTypeReference[typeName.name=/^(Uint8|Int8|Uint8Clamped|Uint16|Int16|Uint32|Int32|Float32|Float64|BigUint64|BigInt64)Array$/][typeArguments]',
     message: 'type a typed-array input without its buffer argument (Uint8Array, not Uint8Array<ArrayBuffer>), so a Buffer or any Uint8Array fits; copy it with new Uint8Array(x) where an API wants an ArrayBuffer-backed view.',

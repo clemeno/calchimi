@@ -8,7 +8,7 @@
  * ```
  */
 export function DEEP_FREEZE<T> (v: T): T {
-  // IS_SET does not narrow a generic T
+  // eslint-disable-next-line no-restricted-syntax -- IS_SET does not narrow a generic T
   if (typeof v === 'object' && v !== null) {
     for (const child of Object.values(v)) {
       DEEP_FREEZE(child)

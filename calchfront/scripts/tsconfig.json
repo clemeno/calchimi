@@ -1,0 +1,13 @@
+/* Node scripts run as TypeScript by Node itself (type stripping): erasable syntax only, typechecked by `npm run check`. */
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "target": "esnext",
+    "lib": ["esnext"],
+    "types": ["node"],
+    "noEmit": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["*.ts"]
+}

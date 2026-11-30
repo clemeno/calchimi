@@ -1,6 +1,7 @@
 {
   "name": "calchfront",
   "version": "0.0.0",
+  "type": "module",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
@@ -8,7 +9,7 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "lint": "ng lint",
-    "check": "ng lint && ng test --watch=false && ng build"
+    "check": "ng lint && tsc -p scripts && ng test --watch=false && ng build"
   },
   "private": true,
   "packageManager": "npm@11.9.0",
@@ -33,6 +34,7 @@
     "@angular/build": "^22.3.0",
     "@angular/cli": "^22.3.0",
     "@angular/compiler-cli": "^22.3.0",
+    "@types/node": "^26.6.11",
     "@types/three": "^0.187.0",
     "angular-eslint": "22.8.0",
     "eslint": "^10.16.0",

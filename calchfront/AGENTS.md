@@ -4,7 +4,7 @@ The browser game: Angular 22 (zoneless, OnPush), Angular Material 3, raw Three.j
 
 ## Check
 
-Run `npm run check` (lint, tests once, build) after every change and resolve every error and warning. One test file: `npx ng test --watch=false --include src/app/game/advance.spec.ts`.
+Run `npm run check` (lint, the scripts' typecheck, tests once, build) after every change and resolve every error and warning. One test file: `npx ng test --watch=false --include src/app/game/advance.spec.ts`.
 
 ## Modules
 
@@ -37,4 +37,4 @@ cme-utils' Key Conventions; lint checks the mechanical ones and its messages say
 
 ## Tests
 
-Only the game core's exported functions get tests. A test builds its state from `NEW_GAME()` with spreads (and a fixed `seed` when it draws), wraps it in `DEEP_FREEZE`, calls the exported function, and asserts on what comes back. The `Game` service, the scene and the UI are checked by hand in the browser.
+Only the game core's exported functions get tests. A test builds its state from `NEW_GAME()` with spreads (and a fixed `seed` when it draws), wraps it in `DEEP_FREEZE`, calls the exported function, and asserts on what comes back. The `Game` service, the scene and the UI are checked by hand in the browser: drive them with `scripts/browser.ts`, as `../.claude/skills/browser-check/SKILL.md` describes.

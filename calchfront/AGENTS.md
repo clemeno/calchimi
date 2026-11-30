@@ -1,6 +1,6 @@
 # calchfront
 
-The browser game: Angular 22 (zoneless, OnPush), Angular Material 3, raw Three.js. Built from the spec [Spec: calchimi playable PoC](https://github.com/clemeno/calchimi/issues/19); decisions in `../docs/adr/`, vocabulary in `../GLOSSARY.md`.
+The browser game: Angular 22 (zoneless, OnPush), Angular Material 3, raw Three.js. Built from the spec [Spec: calchimi playable PoC](https://github.com/clemeno/calchimi/issues/19); decisions in `../docs/adr/`, vocabulary in `../GLOSSARY.md`, research notes in `../docs/research/`. The prototypes the spec cites live only on the `origin/prototype/*` branches: read them with `git show origin/prototype/<name>:prototypes/<name>/<file>`.
 
 ## Check
 

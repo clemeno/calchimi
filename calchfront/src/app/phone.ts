@@ -3,12 +3,14 @@ import type { ElementRef } from '@angular/core'
 import { afterRenderEffect, Component, computed, inject, input, viewChild } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { MatIconModule } from '@angular/material/icon'
-import { IS_SET } from 'cme-utils'
 import { BACKGROUND_LIST, SET_BACKGROUND } from './game/background'
-import { RESOURCE_BY_ID } from './game/plant'
+import { PLANT_BY_ID, RESOURCE_BY_ID } from './game/plant'
+import { SETUP_BY_ID } from './game/process'
+import { GET_STOCK_NAME } from './game/stock'
 import { REMEDY_BY_ID } from './game/treatment'
 import type { PhoneScreen } from './game.service'
 import { Game } from './game.service'
+import { ShopApp } from './shop-app'
 
 // the screen classes (spec #19, HUD and panels): narrow under 600 px wide, short under 480 px high, wide otherwise
 export type ScreenClass = 'narrow' | 'short' | 'wide'
@@ -16,17 +18,23 @@ export type ScreenClass = 'narrow' | 'short' | 'wide'
 // the home screen's apps: each later app joins when its ticket lands
 const APP_LIST: Array<{ screen: PhoneScreen, name: string, icon: string }> = [
   { screen: 'stock', name: 'Stock', icon: 'inventory_2' },
+  { screen: 'shop', name: 'Shop', icon: 'storefront' },
   { screen: 'settings', name: 'Settings', icon: 'settings' },
 ]
-// the Stock app's groups, in order: Remedies, Seeds and Setups join with their tickets
-const STOCK_KIND_LIST = [{ name: 'Remedies', byId: REMEDY_BY_ID }, { name: 'Resources', byId: RESOURCE_BY_ID }]
+// the Stock app's groups, in order; a Seed's id is its plant's, and a Setup is counted until installed
+const STOCK_KIND_LIST = [
+  { name: 'Remedies', idList: Object.keys(REMEDY_BY_ID) },
+  { name: 'Resources', idList: Object.keys(RESOURCE_BY_ID) },
+  { name: 'Seeds', idList: Object.keys(PLANT_BY_ID) },
+  { name: 'Setups', idList: Object.keys(SETUP_BY_ID) },
+]
 // everything in the phone that takes the focus is a button
 const FOCUSABLE_SELECTOR = 'button:not([disabled])'
 
 // the held Smartphone: modal over the scene, which keeps running behind it; the app's keyboard handler drives its keys
 @Component({
   selector: 'app-phone',
-  imports: [CdkTrapFocus, MatButtonModule, MatIconModule],
+  imports: [CdkTrapFocus, MatButtonModule, MatIconModule, ShopApp],
   template: `
     <div class="scrim"></div>
     @if (screenClass() === 'wide') {
@@ -64,6 +72,9 @@ const FOCUSABLE_SELECTOR = 'button:not([disabled])'
               } @empty {
                 <p class="row">Nothing in stock yet.</p>
               }
+            }
+            @case ('shop') {
+              <app-shop-app />
             }
             @case ('settings') {
               <h2>Settings</h2>
@@ -151,7 +162,7 @@ export class Phone {
   protected readonly stockGroupList = computed(() => {
     const { stock } = this.game.state()
     return STOCK_KIND_LIST
-      .map(kind => ({ name: kind.name, itemList: Object.values(kind.byId).filter(IS_SET).map(item => ({ id: item.id, name: item.name, count: stock[item.id] ?? 0 })).filter(item => item.count > 0) }))
+      .map(kind => ({ name: kind.name, itemList: kind.idList.map(id => ({ id, name: GET_STOCK_NAME(id), count: stock[id] ?? 0 })).filter(item => item.count > 0) }))
       .filter(group => group.itemList.length > 0)
   })
 

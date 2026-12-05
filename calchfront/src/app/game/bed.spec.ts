@@ -1,4 +1,4 @@
-import { GET_BED_GROWTH, HARVEST, HARVEST_BLOCKER } from './bed'
+import { GET_BED_GROWTH, HARVEST, HARVEST_BLOCKER, PLANT, PLANT_BLOCKER } from './bed'
 import { DEEP_FREEZE } from './deep-freeze'
 import type { GameState } from './game-state'
 import { NEW_GAME } from './game-state'
@@ -83,5 +83,36 @@ describe('HARVEST', () => {
     const state = DEEP_FREEZE(NEW_GAME())
 
     expect(HARVEST_BLOCKER({ state, now: state.now, bedId: 'bed-3' })).toBe('')
+  })
+})
+
+describe('PLANT', () => {
+  it('plants a Seed from Stock in an empty Bed, which sprouts from now', () => {
+    const state = DEEP_FREEZE({ ...NEW_GAME(), stock: { sage: 2 } })
+    const planted = PLANT({ state, now: state.now, bedId: 'bed-4', seedId: 'sage' })
+
+    expect({ stock: planted.stock, bed: planted.bedList[3], stage: GET_BED_GROWTH({ state: planted, now: state.now, bedId: 'bed-4' })?.stage }).toEqual({
+      stock: { sage: 1 },
+      bed: { id: 'bed-4', plant: { plantId: 'sage', plantedAt: state.now, harvestedAt: null } },
+      stage: 'sprout',
+    })
+  })
+
+  it('replaces a plant with a Seed from Stock, and the old plant is lost', () => {
+    const state = PEPPERMINT_STATE({ plantedAt: 0, harvestedAt: HOUR_MS })
+    const replaced = PLANT({ state: DEEP_FREEZE({ ...state, stock: { chamomile: 1 } }), now: 2 * HOUR_MS, bedId: 'bed-1', seedId: 'chamomile' })
+
+    expect({ stock: replaced.stock, bed: replaced.bedList[0] }).toEqual({
+      stock: { chamomile: 0 },
+      bed: { id: 'bed-1', plant: { plantId: 'chamomile', plantedAt: 2 * HOUR_MS, harvestedAt: null } },
+    })
+  })
+
+  it('is blocked without the Seed in Stock or on an unknown Bed, and changes nothing', () => {
+    const state = DEEP_FREEZE({ ...NEW_GAME(), stock: { sage: 1 } })
+    const input = { state, now: state.now, bedId: 'bed-4', seedId: 'thyme' }
+
+    expect([PLANT_BLOCKER(input), PLANT_BLOCKER({ ...input, seedId: 'sage', bedId: 'bed-9' }), PLANT_BLOCKER({ ...input, seedId: 'oak' }), PLANT(input) === state])
+      .toEqual(['No Thyme seed in Stock', 'No such Bed', 'No such Seed', true])
   })
 })

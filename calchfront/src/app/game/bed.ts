@@ -84,3 +84,53 @@ export function HARVEST (_: { state: GameState, now: number, bedId: string }): G
       }
     : _.state
 }
+
+/**
+ * Why a Seed can't be planted in a Bed.
+ * @param _ - The same input as PLANT
+ * @param _.state - The current state
+ * @param _.now - The game time, in game milliseconds
+ * @param _.bedId - The Bed's id
+ * @param _.seedId - The Seed's id, its plant's
+ * @returns The reason shown to the player, or '' when PLANT can go ahead
+ * @example
+ * ```typescript
+ * PLANT_BLOCKER({ state: NEW_GAME(), now: NEW_GAME().now, bedId: 'bed-4', seedId: 'sage' }) // returns 'No Sage seed in Stock'
+ * ```
+ */
+export function PLANT_BLOCKER (_: { state: GameState, now: number, bedId: string, seedId: string }): string {
+  const plant = PLANT_BY_ID[_.seedId]
+  let reason = ''
+  if (!_.state.bedList.some(bed => bed.id === _.bedId)) {
+    reason = 'No such Bed'
+  } else if (!IS_SET(plant)) {
+    reason = 'No such Seed'
+  } else if ((_.state.stock[_.seedId] ?? 0) < 1) {
+    reason = `No ${plant.name} seed in Stock`
+  }
+
+  return reason
+}
+
+/**
+ * Plants a Seed from Stock in a Bed, where it sprouts from `now`. A plant already there is lost: the player confirms first.
+ * @param _ - The state, the time, the Bed and the Seed
+ * @param _.state - The current state, never mutated
+ * @param _.now - The game time of the planting, in game milliseconds
+ * @param _.bedId - The Bed's id
+ * @param _.seedId - The Seed's id, its plant's
+ * @returns A new state, or the same state when PLANT_BLOCKER gives a reason
+ * @example
+ * ```typescript
+ * PLANT({ state, now, bedId: 'bed-4', seedId: 'sage' }).bedList[3].plant // returns { plantId: 'sage', plantedAt: now, harvestedAt: null }
+ * ```
+ */
+export function PLANT (_: { state: GameState, now: number, bedId: string, seedId: string }): GameState {
+  return PLANT_BLOCKER(_) === ''
+    ? {
+        ..._.state,
+        bedList: _.state.bedList.map(bed => bed.id === _.bedId ? { ...bed, plant: { plantId: _.seedId, plantedAt: _.now, harvestedAt: null } } : bed),
+        stock: { ..._.state.stock, [_.seedId]: (_.state.stock[_.seedId] ?? 0) - 1 },
+      }
+    : _.state
+}

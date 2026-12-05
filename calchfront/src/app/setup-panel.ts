@@ -6,28 +6,24 @@ import { IS_SET } from 'cme-utils'
 import { FORMAT_GAME_DURATION } from './bed-panel'
 import { START_BATCH, START_BATCH_BLOCKER } from './game/batch'
 import { GET_LOCK_REASON } from './game/knowledge'
-import { RESOURCE_BY_ID } from './game/plant'
 import { BATCH_MAX, PROCESS_BY_ID, RECIPE_LIST } from './game/process'
-import { REMEDY_BY_ID } from './game/treatment'
+import { INSTALL_SETUP, INSTALL_SETUP_BLOCKER } from './game/setup'
+import { GET_STOCK_NAME } from './game/stock'
 import { Game } from './game.service'
 
-// a Resource's or a Remedy's name
-function ITEM_NAME (v: string): string {
-  return RESOURCE_BY_ID[v]?.name ?? REMEDY_BY_ID[v]?.name ?? v
-}
-
-// the Setup panel: while busy, its Batch and the time left (game time, through the clock); while free, what its Process can make, how many, and Start
+// the Setup panel: while not installed, Install from Stock; while busy, its Batch and the time left (game time, through the clock); while free, what its Process can make, how many, and Start
 @Component({
   selector: 'app-setup-panel',
   imports: [MatButtonModule, MatIconModule, MatListModule],
   template: `
     @if (!bInstalled()) {
-      <mat-list>
-        <mat-list-item>
-          <mat-icon matListItemIcon>block</mat-icon>
-          <span matListItemTitle>Not installed</span>
-        </mat-list-item>
-      </mat-list>
+      <p class="about">Not installed yet. {{ process()?.name }} runs here, {{ duration() }} a Batch.</p>
+      <div class="actions">
+        @if (installBlocker() !== '') {
+          <span class="reason">{{ installBlocker() }}</span>
+        }
+        <button mat-flat-button type="button" [disabled]="installBlocker() !== ''" (click)="install()">Install</button>
+      </div>
     } @else if (batch(); as batch) {
       <mat-list>
         <mat-list-item>
@@ -75,9 +71,10 @@ export class SetupPanel {
   readonly setupId = input.required<string>()
   private readonly game = inject(Game)
   protected readonly batchMax = BATCH_MAX
-  protected readonly itemName = ITEM_NAME
+  protected readonly itemName = GET_STOCK_NAME
   private readonly setup = computed(() => this.game.state().setupList.find(setup => setup.id === this.setupId()))
   protected readonly bInstalled = computed(() => IS_SET(this.setup()))
+  protected readonly installBlocker = computed(() => INSTALL_SETUP_BLOCKER({ state: this.game.state(), setupId: this.setupId() }))
   protected readonly batch = computed(() => this.setup()?.batch ?? null)
   // a Setup runs one kind of Process
   protected readonly process = computed(() => Object.values(PROCESS_BY_ID).find(process => process?.setupId === this.setupId()))
@@ -115,6 +112,10 @@ export class SetupPanel {
       : 'Nothing to make yet'
     return lockReason !== '' ? lockReason : batchReason
   })
+
+  protected install (): void {
+    this.game.state.update(state => INSTALL_SETUP({ state, setupId: this.setupId() }))
+  }
 
   protected start (): void {
     const processId = this.process()?.id ?? ''

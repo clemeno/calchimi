@@ -29,6 +29,18 @@ export interface Batch {
   endsAt: number
 }
 
+// one paid cart on its way: it lands at the front door as a Parcel at arrivesAt, game milliseconds
+export interface Order {
+  // counts by Seed or Setup id
+  contents: Record<string, number>
+  arrivesAt: number
+}
+
+// a delivered Order waiting at the front door until it is unpacked
+export interface Parcel {
+  contents: Record<string, number>
+}
+
 // everything the game keeps, and nothing else: one plain JSON-serializable object (ADR 0002)
 export interface GameState {
   // game milliseconds since the Unix epoch, read in UTC (ADR 0003)
@@ -41,6 +53,10 @@ export interface GameState {
   knowledge: Record<Speciality, number>
   // counts by Resource, Remedy, Seed or Setup id; an id at 0 may be missing
   stock: Record<string, number>
+  // in checkout order, so by arrivesAt
+  orderList: Order[]
+  // at the front door, oldest first
+  parcelList: Parcel[]
   // the Smartphone's background, one of BACKGROUND_LIST's ids
   backgroundId: string
 }
@@ -74,6 +90,8 @@ export function NEW_GAME (): GameState {
     setupList: START_SETUP_ID_LIST.map(id => ({ id, batch: null })),
     knowledge: { alchemy: 0, pharmacy: 0, medicine: 0, psychology: 0 },
     stock: {},
+    orderList: [],
+    parcelList: [],
     backgroundId: 'night',
   }
 }

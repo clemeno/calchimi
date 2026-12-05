@@ -19,12 +19,16 @@ export interface Plot {
   thingList: Thing[]
   // the plant on each Bed, by Bed id, which the scene shapes by growth stage: its tufts share one material
   plantById: Map<string, { group: Group, material: MeshStandardMaterial }>
-  // each Setup's material, by Setup id, which the scene lights while the Setup is busy
+  // each Setup's material, by Setup id, which the scene shows faintly while not installed and lights while busy
   setupMaterialById: Map<string, MeshStandardMaterial>
+  // the Parcel on the mat outside the front door, which the scene shows while one waits there
+  parcel: Mesh
 }
 
 export interface Thing extends PanelTarget {
   box: Box3
+  // a hidden thing is out of reach and facing
+  mesh: Mesh
 }
 
 export interface Wall {
@@ -66,7 +70,6 @@ const PATH_W = 1.2
 const MIN_SEGMENT_M = 0.05
 // a hung thing touches its wall's face: the box test allows for rounding
 const TOUCH_M = 0.01
-const EMPTY_SETUP_OPACITY = 0.3
 const SETUP_Z = -6.55
 const BED = { w: 1.2, h: 0.45, d: 2.4, color: 0x6b4a2b }
 const CHAIR = { w: 0.5, h: 0.45, d: 0.5, color: 0x8a5a2b }
@@ -83,6 +86,7 @@ const COLOR = {
   path: 0xd8c8a0,
   road: 0x606060,
   mat: 0x8b6b4a,
+  parcel: 0xc19a6b,
 }
 
 /**
@@ -119,16 +123,12 @@ export function BUILD_PLOT (): Plot {
   }
 
   // a clickable piece of furniture
-  function addThing (_: Box & PanelTarget & { bEmpty?: boolean }): void {
+  function addThing (_: Box & PanelTarget): void {
     const mesh = addSolid(_)
     mesh.userData = { kind: _.kind, id: _.id }
     thingMeshList.push(mesh)
     if (_.kind === 'setup') {
       setupMaterialById.set(_.id, mesh.material)
-    }
-    if (_.bEmpty === true) {
-      mesh.material.transparent = true
-      mesh.material.opacity = EMPTY_SETUP_OPACITY
     }
   }
 
@@ -210,12 +210,12 @@ export function BUILD_PLOT (): Plot {
   const roof = addBox({ w: HOUSE.x1 - HOUSE.x0 + 0.6, h: 0.2, d: HOUSE.z1 - HOUSE.z0 + 0.6, x: (HOUSE.x0 + HOUSE.x1) / 2, y: WALL_H, z: (HOUSE.z0 + HOUSE.z1) / 2, color: COLOR.roof })
   colliderList.push(roof)
 
-  // the Laboratory: the 5 Setup spots along the back wall, either side of the back door; the Drying rack and the Teapot are installed at the start
+  // the Laboratory: the 5 Setup spots along the back wall, either side of the back door
   addThing({ kind: 'setup', id: 'drying-rack', w: 1.5, h: 1.6, d: 0.5, x: -6, z: -6.6, color: 0xc8a060 })
-  addThing({ kind: 'setup', id: 'mortar-and-pestle', ...TABLE, x: -4, z: SETUP_Z, color: 0x8a8a8a, bEmpty: true })
+  addThing({ kind: 'setup', id: 'mortar-and-pestle', ...TABLE, x: -4, z: SETUP_Z, color: 0x8a8a8a })
   addThing({ kind: 'setup', id: 'teapot', ...TABLE, x: -2.2, z: SETUP_Z, color: 0x7a4a3a })
-  addThing({ kind: 'setup', id: 'maceration-jar', ...TABLE, x: 2.2, z: SETUP_Z, color: 0x6a8fb0, bEmpty: true })
-  addThing({ kind: 'setup', id: 'still', w: 1, h: 1.5, d: 1, x: 4.5, z: -6.35, color: 0xb87333, bEmpty: true })
+  addThing({ kind: 'setup', id: 'maceration-jar', ...TABLE, x: 2.2, z: SETUP_Z, color: 0x6a8fb0 })
+  addThing({ kind: 'setup', id: 'still', w: 1, h: 1.5, d: 1, x: 4.5, z: -6.35, color: 0xb87333 })
 
   // the Consultation room: the desk, the calendar and clock on the wall shared with the Laboratory, the 4 waiting chairs along the outer wall
   addSolid({ w: 1.4, h: 0.75, d: 0.7, x: -3.5, z: -0.5, color: CHAIR.color })
@@ -230,6 +230,10 @@ export function BUILD_PLOT (): Plot {
   // the living room: the Couch; the Parcel spot is the mat just outside the front door
   addThing({ kind: 'couch', id: 'couch', w: 0.9, h: 0.9, d: 2, x: 7.45, z: 0.5, color: 0x6a5acd })
   addBox({ w: 0.9, h: 0.01, d: 0.6, x: 5.3, z: 3.7, color: COLOR.mat })
+  // left out of the navmesh, which is built once, so the doorstep stays walkable whether a Parcel waits or not
+  const parcel = addBox({ w: 0.5, h: 0.35, d: 0.4, x: 5.3, y: 0.01, z: 3.7, color: COLOR.parcel })
+  parcel.userData = { kind: 'parcel', id: 'parcel' }
+  thingMeshList.push(parcel)
 
   // the Garden: 6 Beds in one row, 3 m apart
   // each Bed's plant: its tufts click as the Bed, and stay out of the navmesh and the camera's colliders
@@ -256,7 +260,7 @@ export function BUILD_PLOT (): Plot {
   })
   const house = { box: new Box3(new Vector3(HOUSE.x0, 0, HOUSE.z0), new Vector3(HOUSE.x1, WALL_H, HOUSE.z1)), roof, wallList }
 
-  const thingList = thingMeshList.map(mesh => ({ ...mesh.userData as PanelTarget, box: new Box3().setFromObject(mesh) }))
+  const thingList = thingMeshList.map(mesh => ({ ...mesh.userData as PanelTarget, box: new Box3().setFromObject(mesh), mesh }))
 
-  return { group, navInputList, colliderList, start: new Vector3(4, 0, 5), house, thingList, plantById, setupMaterialById }
+  return { group, navInputList, colliderList, start: new Vector3(4, 0, 5), house, thingList, plantById, setupMaterialById, parcel }
 }

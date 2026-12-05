@@ -17,10 +17,10 @@ export interface PanelTarget {
 }
 
 // the kinds of object with a panel; a click or F opens only these
-export const PANEL_KIND_LIST = ['bed', 'setup']
+export const PANEL_KIND_LIST = ['bed', 'setup', 'parcel']
 
 // where the Smartphone is: at the belt, or held on one of its screens (spec #19, Smartphone behavior)
-export type PhoneScreen = 'holstered' | 'locked' | 'home' | 'stock' | 'settings'
+export type PhoneScreen = 'holstered' | 'locked' | 'home' | 'stock' | 'shop' | 'settings'
 
 // holds the game state for Angular and drives game time from the scene's render loop (ADR 0002)
 @Injectable({ providedIn: 'root' })
@@ -35,6 +35,8 @@ export class Game {
   readonly facingTarget = signal<PanelTarget | null>(null)
   // UI state, never saved: a new session starts with it at the belt
   readonly phoneScreen = signal<PhoneScreen>('holstered')
+  // the Shop's cart, counts by Seed or Setup id: UI state, never saved, kept while the phone is away
+  readonly cart = signal<Record<string, number>>({})
 
   tick (dtMs: number): void {
     this.now += Math.min(dtMs, MAX_TICK_MS) * GAME_SPEED

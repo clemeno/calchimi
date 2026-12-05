@@ -1,10 +1,10 @@
 import { NEW_GAME } from './game-state'
 
 describe('NEW_GAME', () => {
-  it('starts on 2027-01-01 at 08:00 UTC with 30 Coins and an empty Stock', () => {
-    const { now, coins, stock } = NEW_GAME()
+  it('starts on 2027-01-01 at 08:00 UTC with 30 Coins, an empty Stock and nothing on order', () => {
+    const { now, coins, stock, orderList, parcelList } = NEW_GAME()
 
-    expect({ now, coins, stock }).toEqual({ now: Date.parse('2027-01-01T08:00:00Z'), coins: 30, stock: {} })
+    expect({ now, coins, stock, orderList, parcelList }).toEqual({ now: Date.parse('2027-01-01T08:00:00Z'), coins: 30, stock: {}, orderList: [], parcelList: [] })
   })
 
   it('draws a 32-bit unsigned seed', () => {

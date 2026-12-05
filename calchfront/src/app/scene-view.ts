@@ -89,6 +89,8 @@ const STAGE_LOOK: Record<GrowthStage, { height: number, color: number }> = {
 
 // a busy Setup glows warm, its intensity pulsing between min and max once a real second
 const BUSY_GLOW = { color: 0xffa040, min: 0.15, max: 0.5, periodMs: 1000 }
+// a Setup spot shows its Setup this faintly until one is installed there
+const EMPTY_SETUP_OPACITY = 0.3
 
 function WRAP_ANGLE (v: number): number {
   return Math.atan2(Math.sin(v), Math.cos(v))
@@ -492,6 +494,7 @@ export class SceneView {
     }
     this.stepPlants()
     this.stepSetups()
+    this.plot.parcel.visible = this.game.state().parcelList.length > 0
     // the camera follows without lag; its own smoothing only eases orbit and zoom
     controls.moveTo(pc.position.x, pc.position.y + TARGET_HEIGHT, pc.position.z, false)
     this.stepCutaway()
@@ -514,7 +517,7 @@ export class SceneView {
     const direction = this.camera.getWorldDirection(this.look)
     let best: { target: PanelTarget, angle: number } | null = null
     for (const thing of this.plot.thingList) {
-      const bInReach = PANEL_KIND_LIST.includes(thing.kind) && FLAT_DISTANCE_TO_BOX({ point: this.pc.position, box: thing.box }) <= REACH_M
+      const bInReach = PANEL_KIND_LIST.includes(thing.kind) && IS_SHOWN(thing.mesh) && FLAT_DISTANCE_TO_BOX({ point: this.pc.position, box: thing.box }) <= REACH_M
       const angle = bInReach ? FLAT_ANGLE_TO_BOX({ origin, direction, box: thing.box }) : Math.PI
       if (angle <= FACING_HALF_ANGLE && angle < (best?.angle ?? Math.PI)) {
         best = { target: { kind: thing.kind, id: thing.id }, angle }
@@ -542,13 +545,20 @@ export class SceneView {
     }
   }
 
-  // a busy Setup shows from a distance (spec #19, Laboratory)
+  // an empty spot shows its Setup faintly, and a busy Setup shows from a distance (spec #19, Laboratory)
   private stepSetups (): void {
     const { setupList } = this.game.state()
     const wave = (1 + Math.sin(performance.now() / BUSY_GLOW.periodMs * 2 * Math.PI)) / 2
     for (const [id, material] of this.plot.setupMaterialById) {
-      const bBusy = IS_SET(setupList.find(setup => setup.id === id)?.batch)
-      material.emissive.setHex(BUSY_GLOW.color).multiplyScalar(bBusy ? BUSY_GLOW.min + (BUSY_GLOW.max - BUSY_GLOW.min) * wave : 0)
+      const setup = setupList.find(each => each.id === id)
+      const bInstalled = IS_SET(setup)
+      if (material.transparent === bInstalled) {
+        material.transparent = !bInstalled
+        material.opacity = bInstalled ? 1 : EMPTY_SETUP_OPACITY
+        // transparency picks another shader program
+        material.needsUpdate = true
+      }
+      material.emissive.setHex(BUSY_GLOW.color).multiplyScalar(IS_SET(setup?.batch) ? BUSY_GLOW.min + (BUSY_GLOW.max - BUSY_GLOW.min) * wave : 0)
     }
   }
 

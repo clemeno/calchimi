@@ -19,6 +19,9 @@ export interface PanelTarget {
 // the kinds of object with a panel; a click or F opens only these
 export const PANEL_KIND_LIST = ['bed']
 
+// where the Smartphone is: at the belt, or held on one of its screens (spec #19, Smartphone behavior)
+export type PhoneScreen = 'holstered' | 'locked' | 'home' | 'stock' | 'settings'
+
 // holds the game state for Angular and drives game time from the scene's render loop (ADR 0002)
 @Injectable({ providedIn: 'root' })
 export class Game {
@@ -30,6 +33,8 @@ export class Game {
   readonly panelTarget = signal<PanelTarget | null>(null)
   // the object F or Enter would open, set by the scene when it changes: the prompt names it
   readonly facingTarget = signal<PanelTarget | null>(null)
+  // UI state, never saved: a new session starts with it at the belt
+  readonly phoneScreen = signal<PhoneScreen>('holstered')
 
   tick (dtMs: number): void {
     this.now += Math.min(dtMs, MAX_TICK_MS) * GAME_SPEED

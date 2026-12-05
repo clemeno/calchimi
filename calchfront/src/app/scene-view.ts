@@ -3,7 +3,7 @@ import type { NavMesh, NavMeshQuery, Vector3 as NavPoint } from '@recast-navigat
 import CameraControls from 'camera-controls'
 import { IS_SET } from 'cme-utils'
 import type { AnimationAction, Object3D } from 'three'
-import { AnimationClip, AnimationMixer, Box3, Color, DirectionalLight, Euler, Group, HemisphereLight, MathUtils, Matrix4, Mesh, PerspectiveCamera, Quaternion, Ray, Raycaster, Scene, SkinnedMesh, Sphere, Spherical, Texture, Vector2, Vector3, Vector4, WebGLRenderer } from 'three'
+import { AnimationClip, AnimationMixer, Box3, BoxGeometry, Color, DirectionalLight, Euler, Group, HemisphereLight, MathUtils, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Quaternion, Ray, Raycaster, Scene, SkinnedMesh, Sphere, Spherical, Texture, Vector2, Vector3, Vector4, WebGLRenderer } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { GrowthStage } from './game/bed'
 import { GET_BED_GROWTH } from './game/bed'
@@ -19,6 +19,18 @@ const BACK_CODE_LIST = ['KeyS', 'ArrowDown']
 const LEFT_CODE_LIST = ['KeyA', 'ArrowLeft']
 const RIGHT_CODE_LIST = ['KeyD', 'ArrowRight']
 export const MOVE_CODE_LIST = [...FORWARD_CODE_LIST, ...BACK_CODE_LIST, ...LEFT_CODE_LIST, ...RIGHT_CODE_LIST]
+
+// the Smartphone in its see-through holster at the front of the right hip, clear of the hanging arm, in the Mage's units (before its scale), sized to its big-headed build
+function BUILD_HOLSTER (): Group {
+  const holster = new Group()
+  const phone = new Mesh(new BoxGeometry(0.17, 0.3, 0.035), new MeshStandardMaterial({ color: 0x15161a, roughness: 0.35 }))
+  const sleeve = new Mesh(new BoxGeometry(0.21, 0.24, 0.07), new MeshStandardMaterial({ color: 0xd8e4ec, roughness: 0.2, transparent: true, opacity: 0.4, depthWrite: false }))
+  phone.position.y = 0.04
+  holster.add(phone, sleeve)
+  holster.position.set(-0.36, 0.2, 0.2)
+  holster.rotation.y = -Math.PI / 4
+  return holster
+}
 
 // the camera and input values (spec #19, Camera and input), settled on the prototype/camera-feel branch
 const DEG = MathUtils.DEG2RAD
@@ -283,6 +295,11 @@ export class SceneView {
     })
   }
 
+  // a click walk is going on, or waits to open a panel
+  get bWalking (): boolean {
+    return this.path.length > 0 || IS_SET(this.reach)
+  }
+
   // stops a click walk, with the panel it was going to open and the look at the ground point it was going to; the app's keyboard handler calls it on Esc
   cancelWalk (): void {
     this.path = []
@@ -331,11 +348,13 @@ export class SceneView {
     if (!IS_SET(idleClip) || !IS_SET(walkClip)) {
       throw new Error('Mage.glb lacks its Idle or Walking_A clip')
     }
+    const hips = mage.getObjectByName('hips')
     const head = mage.getObjectByName('head')
     const neck = head?.parent
-    if (!IS_SET(head) || !IS_SET(neck)) {
-      throw new Error('Mage.glb lacks its head bone')
+    if (!IS_SET(head) || !IS_SET(neck) || !IS_SET(hips)) {
+      throw new Error('Mage.glb lacks its head or hips bone')
     }
+    hips.add(BUILD_HOLSTER())
     for (const name of HIDDEN_NODE_LIST) {
       const node = mage.getObjectByName(name)
       if (IS_SET(node)) {

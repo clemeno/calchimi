@@ -24,6 +24,8 @@ export interface GameState {
   bedList: Bed[]
   // counts by Resource, Remedy, Seed or Setup id; an id at 0 may be missing
   stock: Record<string, number>
+  // the Smartphone's background, one of BACKGROUND_LIST's ids
+  backgroundId: string
 }
 
 const START_NOW = Date.UTC(2027, 0, 1, 8)
@@ -46,5 +48,5 @@ export function NEW_GAME (): GameState {
     return { id: `bed-${index + 1}`, plant: IS_SET(plant) ? { plantId: plant.id, plantedAt: START_NOW - plant.firstHarvestMs, harvestedAt: null } : null }
   })
 
-  return { now: START_NOW, seed: GET_RANDOM_INT_BETWEEN({ a: 0, b: 2 ** 32 - 1 }), coins: START_COINS, bedList, stock: {} }
+  return { now: START_NOW, seed: GET_RANDOM_INT_BETWEEN({ a: 0, b: 2 ** 32 - 1 }), coins: START_COINS, bedList, stock: {}, backgroundId: 'night' }
 }

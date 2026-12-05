@@ -14,6 +14,7 @@ Run `npm run check` (lint, the scripts' typecheck, tests once, build) after ever
 - `src/app/plot.ts`: `BUILD_PLOT()` builds the Plot from primitive shapes, and hands the scene the house's footprint, roof and walls (with what hangs on each) for the cutaway. Every clickable mesh carries `userData = { kind, id }`.
 - `src/app/app.ts`: the app's one keyboard handler, which runs the spec's Esc order. Later features add their keys and Esc steps there, not in new listeners. It also shows the HUD (Coins, the "[F] …" prompt) and hosts the object panel: a side sheet, or a bottom sheet on narrow screens.
 - `src/app/panel.ts`: the object panel every kind shares (header, close). A new panel adds its kind to `PANEL_KIND_LIST` (`game.service.ts`), which a click, F or Enter can open, and its `@case` here; `bed-panel.ts` is the first.
+- `src/app/phone.ts`: the held Smartphone, modal over the running scene; `game.phoneScreen` says which screen, and `app.ts` drives its keys. A new app adds its screen to `PhoneScreen` (`game.service.ts`), its entry to `APP_LIST` and its `@case` here.
 - `public/models/`: served GLB files, outside the bundle. `Mage.glb` (the PC) comes from [KayKit Adventurers 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0), CC0, with the hat's brim halved: each `Mage_Hat` vertex past 0.56 from the hat's axis moved radially to `0.56 + (r − 0.56) / 2`, its normal adjusted to match.
 
 ## Conventions

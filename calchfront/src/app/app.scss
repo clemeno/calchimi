@@ -48,7 +48,8 @@ mat-sidenav-content {
   display: flex;
   align-items: center;
   gap: 10px;
-  max-width: calc(100% - 32px);
+  // clear of the corner button on both sides
+  max-width: calc(100% - 176px);
   padding: 8px 16px 8px 8px;
   border: 0;
   border-radius: 999px;
@@ -67,4 +68,10 @@ mat-sidenav-content {
     text-align: center;
     box-shadow: 0 2px 0 #999;
   }
+}
+
+.phone-button {
+  position: absolute;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
 }

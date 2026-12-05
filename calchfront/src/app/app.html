@@ -17,5 +17,9 @@
         <span>{{ prompt.name }}</span>
       </button>
     }
+    <button mat-fab type="button" class="phone-button" aria-label="Smartphone" [title]="'Smartphone (' + keyLabel('KeyQ') + ')'" (click)="togglePhone()"><mat-icon>smartphone</mat-icon></button>
   </mat-sidenav-content>
 </mat-sidenav-container>
+@if (game.phoneScreen() !== 'holstered') {
+  <app-phone [screenClass]="screenClass()" [toggleKey]="keyLabel('KeyQ')" [backKey]="keyLabel('KeyE')" />
+}

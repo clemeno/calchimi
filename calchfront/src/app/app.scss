@@ -13,6 +13,10 @@ mat-sidenav-container {
 mat-sidenav {
   width: clamp(320px, 26vw, 440px);
   border-left: 1px solid var(--mat-sys-outline-variant);
+
+  &.consultation {
+    width: clamp(380px, 34vw, 600px);
+  }
 }
 
 mat-sidenav-content {

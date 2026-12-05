@@ -175,7 +175,7 @@ export function BUILD_PATIENT_VIEW (_: { scene: Scene, plot: Plot }): PatientVie
   }
 
   function step (_: { state: GameState, dt: number }): void {
-    waitingIdList = _.state.waitingPatientIdList
+    waitingIdList = _.state.consultationList.map(consultation => consultation.patientId)
     for (const id of figureById.keys()) {
       if (!waitingIdList.includes(id)) {
         remove(id)

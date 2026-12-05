@@ -32,7 +32,7 @@ function SLEEP_REQUEST_BY_REQUEST (_: { state: GameState, now: number, until: nu
  * ```
  */
 export function SLEEP_BLOCKER (_: { state: GameState, now: number, until: number }): string {
-  return _.state.waitingPatientIdList.length > 0
+  return _.state.consultationList.length > 0
     ? 'A Patient is waiting'
     : _.until <= _.now ? 'Pick a time after now' : _.until > _.now + MAX_SLEEP_MS ? 'Up to 24 h ahead' : ''
 }

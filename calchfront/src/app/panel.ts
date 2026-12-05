@@ -22,6 +22,8 @@ export interface PanelSheetData {
 const PLACE_BY_KIND: Partial<Record<string, string>> = { bed: 'Garden', setup: 'Laboratory', parcel: 'Front door', couch: 'Living room', patient: 'Consultation room' }
 // the kinds with a single object, named by their kind
 const NAME_BY_KIND: Partial<Record<string, string>> = { parcel: 'Parcel', couch: 'Couch', calendar: 'Calendar' }
+// the panels titled by what happens there, not by the object: the Patient card names the Patient
+const TITLE_BY_KIND: Partial<Record<string, string>> = { patient: 'Consultation' }
 
 /**
  * The name of an object with a panel, as its panel and the prompt show it.
@@ -77,7 +79,8 @@ export function GET_TARGET_NAME (_: { state: GameState, target: PanelTarget }): 
     }
   `,
   styles: `
-    :host { display: block; }
+    // full height, so the Consultation's chat can take what is left
+    :host { display: flex; flex-direction: column; height: 100%; }
     header { display: flex; align-items: center; gap: 8px; padding: 8px 8px 0 16px; }
     .title { flex: 1; display: flex; flex-direction: column; min-width: 0; }
     h2 { margin: 0; font: var(--mat-sys-title-large); overflow-wrap: anywhere; }
@@ -86,7 +89,7 @@ export function GET_TARGET_NAME (_: { state: GameState, target: PanelTarget }): 
 })
 export class Panel {
   protected readonly game = inject(Game)
-  protected readonly name = computed(() => { const target = this.game.panelTarget(); return IS_SET(target) ? GET_TARGET_NAME({ state: this.game.state(), target }) : '' })
+  protected readonly name = computed(() => { const target = this.game.panelTarget(); return IS_SET(target) ? TITLE_BY_KIND[target.kind] ?? GET_TARGET_NAME({ state: this.game.state(), target }) : '' })
   protected readonly place = computed(() => PLACE_BY_KIND[this.game.panelTarget()?.kind ?? ''] ?? '')
 
   constructor () {

@@ -1,12 +1,12 @@
 import { BreakpointObserver } from '@angular/cdk/layout'
-import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core'
+import { afterRenderEffect, Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import type { MatBottomSheetRef } from '@angular/material/bottom-sheet'
 import { MatBottomSheet } from '@angular/material/bottom-sheet'
 import { MatBadgeModule } from '@angular/material/badge'
 import { MatButtonModule } from '@angular/material/button'
 import { MatIconModule } from '@angular/material/icon'
-import { MatSidenavModule } from '@angular/material/sidenav'
+import { MatSidenavContainer, MatSidenavModule } from '@angular/material/sidenav'
 import { IS_SET } from 'cme-utils'
 import { map } from 'rxjs'
 import type { PhoneScreen } from './game.service'
@@ -70,6 +70,9 @@ export class App {
 
   // wide and short screens show the panel in the side sheet; narrow ones in a bottom sheet
   protected readonly bSide = computed(() => IS_SET(this.game.panelTarget()) && this.screenClass() !== 'narrow')
+  // the Consultation's side sheet is wider
+  protected readonly bConsultation = computed(() => this.game.panelTarget()?.kind === 'patient')
+  private readonly sidenavContainer = viewChild.required(MatSidenavContainer)
   private readonly bSheet = computed(() => IS_SET(this.game.panelTarget()) && this.screenClass() === 'narrow')
   protected readonly sheetHeight = signal(0)
   // "[F] Peppermint bed": hidden while a panel is open
@@ -92,6 +95,11 @@ export class App {
     effect(() => {
       const bSheet = this.bSheet()
       untracked(() => { this.toggleSheet(bSheet) })
+    })
+    // the side sheet sets the scene's margin from its width only as it opens: a click from an object to a Patient changes the width while open
+    afterRenderEffect(() => {
+      this.bConsultation()
+      this.sidenavContainer().updateContentMargins()
     })
   }
 

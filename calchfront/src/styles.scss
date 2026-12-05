@@ -41,7 +41,8 @@ body {
 }
 /* You can add global styles to this file, and also import other style files */
 
-// the object panels' bottom sheet on narrow screens: full width, up to 70% of the height (spec #19, HUD and panels)
+// the object panels' bottom sheet on narrow screens: full width, up to 70% of the height, 88% for the Consultation (spec #19, HUD and panels);
+// a column, so the Consultation fills it
 .panel-sheet {
   width: 100vw;
 
@@ -51,6 +52,19 @@ body {
     max-width: 100vw !important;
     max-height: 70dvh;
     padding: 0 0 env(safe-area-inset-bottom);
+    display: flex;
+    flex-direction: column;
+
+    // its full height at once, the chat taking what the buttons leave: a sheet growing with each line would move the camera, which frames the PC above it
+    &:has(app-patient-panel) {
+      height: 88dvh;
+      max-height: 88dvh;
+    }
+  }
+
+  app-panel {
+    flex: 1 1 auto;
+    min-height: 0;
   }
 }
 

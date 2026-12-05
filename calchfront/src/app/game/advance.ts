@@ -1,11 +1,14 @@
 import { IS_SET, SORT_OBJECTS } from 'cme-utils'
 import { BOOK_DUE_REQUESTS } from './booking'
+import { OPEN_CONSULTATION } from './consultation'
 import type { Appointment, GameState, Notification } from './game-state'
+import { SEEDED_RANDOM } from './seeded-random'
 
 /**
  * Applies every event due by `now`, in time order: each finished Batch puts its output into Stock, frees its Setup and adds Alchemy +1,
  * each Order due becomes one Parcel at the front door, each booking request due books an Appointment or is lost (BOOK_DUE_REQUESTS),
- * and each Appointment whose hour has begun makes its Patient a waiting Patient; each Appointment booked, Parcel delivered and Patient arriving
+ * and each Appointment whose hour has begun makes its Patient a waiting Patient, their Consultation open with a random opening complaint
+ * (OPEN_CONSULTATION); each Appointment booked, Parcel delivered and Patient arriving
  * adds an unread Notification, in time order, a booking at `now`.
  * @param _ - The state and the time
  * @param _.state - The current state, never mutated
@@ -32,6 +35,12 @@ export function ADVANCE (_: { state: GameState, now: number }): GameState {
   const dueOrderList = state.orderList.filter(order => order.arrivesAt <= _.now)
   // the Appointments are in booking order, so arrivals go by hour
   const arrivingList = state.appointmentList.filter(appointment => !appointment.bArrived && appointment.at <= _.now).sort(SORT_OBJECTS({ on: (v: Appointment) => v.at, bPureNumeric: true }))
+  const random = SEEDED_RANDOM({ seed: state.seed })
+  const openedList = arrivingList.map(appointment => OPEN_CONSULTATION({
+    patientId: appointment.patientId,
+    ailmentId: state.patientList.find(patient => patient.id === appointment.patientId)?.ailmentId ?? '',
+    getRandomValues: random.getRandomValues,
+  }))
 
   const eventList = [
     ...bookedList.map(appointment => ({ kind: 'appointment-booked' as const, at: _.now, patientId: appointment.patientId })),
@@ -47,13 +56,14 @@ export function ADVANCE (_: { state: GameState, now: number }): GameState {
     ? state
     : {
         ...state,
+        seed: random.getSeed(),
         setupList: state.setupList.map(setup => IS_SET(setup.batch) && dueBatchList.includes(setup.batch) ? { ...setup, batch: null } : setup),
         stock,
         knowledge: { ...state.knowledge, alchemy: state.knowledge.alchemy + dueBatchList.length },
         orderList: state.orderList.filter(order => !dueOrderList.includes(order)),
         parcelList: [...state.parcelList, ...dueOrderList.map(order => ({ contents: order.contents }))],
         appointmentList: state.appointmentList.map(appointment => arrivingList.includes(appointment) ? { ...appointment, bArrived: true } : appointment),
-        waitingPatientIdList: [...state.waitingPatientIdList, ...arrivingList.map(appointment => appointment.patientId)],
+        consultationList: [...state.consultationList, ...openedList],
         notificationList: [...state.notificationList, ...notificationList],
         notificationCount: state.notificationCount + notificationList.length,
       }

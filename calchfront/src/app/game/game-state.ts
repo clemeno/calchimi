@@ -74,6 +74,21 @@ export interface Appointment {
   bArrived: boolean
 }
 
+// where a Consultation stands (spec #19, Consultation rules): Talk, Diagnose, then Treat, whose choices and Outcome come with #33
+export type ConsultationStep = 'talk' | 'diagnose' | 'treat'
+
+// a waiting Patient's Consultation in progress: it opens when they arrive, and closing the panel keeps it
+export interface Consultation {
+  patientId: string
+  // the opening complaint: 1–2 Ask or Examine Symptoms of their Ailment, drawn when they arrive
+  complaintIdList: string[]
+  // the Moves used, in order
+  moveIdList: string[]
+  // the Ailment named; null before
+  diagnosisId: string | null
+  step: ConsultationStep
+}
+
 // what a Notification tells (spec #19, Notifications); Emergencies, unlocks and Rank titles join with their tickets
 export type NotificationKind = 'appointment-booked' | 'patient-arrived' | 'parcel-delivered'
 
@@ -117,8 +132,8 @@ export interface GameState {
   patientList: Patient[]
   // past and upcoming, in booking order
   appointmentList: Appointment[]
-  // the Patients in the Consultation room, in arrival order
-  waitingPatientIdList: string[]
+  // the waiting Patients' Consultations, in arrival order: a Patient waits in the Consultation room until theirs is over
+  consultationList: Consultation[]
   // game milliseconds of the next booking request; null while closed to the public
   nextRequestAt: number | null
   // oldest first
@@ -164,7 +179,7 @@ export function NEW_GAME (): GameState {
     openingHours: { mon: [], tue: [], wed: [], thu: [], fri: [], sat: [], sun: [] },
     patientList: [],
     appointmentList: [],
-    waitingPatientIdList: [],
+    consultationList: [],
     nextRequestAt: null,
     notificationList: [],
     notificationCount: 0,

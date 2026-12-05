@@ -1,5 +1,5 @@
 <mat-sidenav-container [hasBackdrop]="false">
-  <mat-sidenav mode="side" position="end" disableClose [opened]="bSide()">
+  <mat-sidenav mode="side" position="end" disableClose [opened]="bSide()" [class.consultation]="bConsultation()">
     @if (bSide()) {
       <app-panel />
     }

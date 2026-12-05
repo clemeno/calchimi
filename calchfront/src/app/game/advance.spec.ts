@@ -24,9 +24,9 @@ describe('ADVANCE', () => {
         { patientId: 'patient-4', at: START.now + 3 * HOUR_MS, bArrived: false },
       ],
     })
-    const { waitingPatientIdList, appointmentList } = ADVANCE({ state, now: START.now + 2 * HOUR_MS })
+    const { consultationList, appointmentList } = ADVANCE({ state, now: START.now + 2 * HOUR_MS })
 
-    expect({ waitingPatientIdList, bArrivedList: appointmentList.map(appointment => appointment.bArrived) }).toEqual({
+    expect({ waitingPatientIdList: consultationList.map(consultation => consultation.patientId), bArrivedList: appointmentList.map(appointment => appointment.bArrived) }).toEqual({
       waitingPatientIdList: ['patient-3', 'patient-2'],
       bArrivedList: [true, true, true, false],
     })

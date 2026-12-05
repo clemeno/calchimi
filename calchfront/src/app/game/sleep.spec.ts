@@ -37,7 +37,7 @@ describe('SLEEP', () => {
   })
 
   it('is blocked while a Patient waits, with the reason, changing nothing', () => {
-    const state = DEEP_FREEZE<GameState>({ ...NEW_GAME(), waitingPatientIdList: ['patient-1'] })
+    const state = DEEP_FREEZE<GameState>({ ...NEW_GAME(), consultationList: [{ patientId: 'patient-1', complaintIdList: [], moveIdList: [], diagnosisId: null, step: 'talk' }] })
     const input = { state, now: state.now, until: state.now + HOUR_MS }
 
     expect([SLEEP_BLOCKER(input), SLEEP(input) === state]).toEqual(['A Patient is waiting', true])
@@ -49,9 +49,9 @@ describe('SLEEP', () => {
       ...start,
       appointmentList: [{ patientId: 'patient-1', at: start.now + 5 * HOUR_MS, bArrived: false }, { patientId: 'patient-2', at: start.now + 3 * HOUR_MS, bArrived: false }],
     })
-    const { now, waitingPatientIdList, appointmentList } = SLEEP({ state, now: state.now, until: state.now + 8 * HOUR_MS })
+    const { now, consultationList, appointmentList } = SLEEP({ state, now: state.now, until: state.now + 8 * HOUR_MS })
 
-    expect({ now, waitingPatientIdList, bArrivedList: appointmentList.map(appointment => appointment.bArrived) }).toEqual({
+    expect({ now, waitingPatientIdList: consultationList.map(consultation => consultation.patientId), bArrivedList: appointmentList.map(appointment => appointment.bArrived) }).toEqual({
       now: start.now + 3 * HOUR_MS,
       waitingPatientIdList: ['patient-2'],
       bArrivedList: [false, true],
@@ -68,9 +68,9 @@ describe('SLEEP', () => {
       nextRequestAt: start.now + HOUR_MS,
       openingHours: { mon: allDay, tue: allDay, wed: allDay, thu: allDay, fri: allDay, sat: allDay, sun: allDay },
     })
-    const { now, waitingPatientIdList } = SLEEP({ state, now: state.now, until: state.now + 24 * HOUR_MS })
+    const { now, consultationList } = SLEEP({ state, now: state.now, until: state.now + 24 * HOUR_MS })
 
-    expect({ now: new Date(now).toISOString().slice(0, 16), waitingPatientIdList }).toEqual({ now: '2027-01-01T11:00', waitingPatientIdList: ['patient-1'] })
+    expect({ now: new Date(now).toISOString().slice(0, 16), waitingPatientIdList: consultationList.map(consultation => consultation.patientId) }).toEqual({ now: '2027-01-01T11:00', waitingPatientIdList: ['patient-1'] })
   })
 
   it('does not wake for a Parcel: it ends at the chosen time, with the Parcel at the door', () => {

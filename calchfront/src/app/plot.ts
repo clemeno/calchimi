@@ -1,5 +1,5 @@
 import { IS_SET } from 'cme-utils'
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Vector3 } from 'three'
+import { Box3, BoxGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Vector3 } from 'three'
 import type { PanelTarget } from './game.service'
 
 // the Plot (spec #19, Plot layout), from buildRoadside() on the prototype/plot-layout branch: x east, z south, the road along the south edge
@@ -13,6 +13,16 @@ export interface Plot {
   colliderList: Mesh[]
   // where the PC appears on load, on the path outside the front door
   start: Vector3
+  // what the cutaway works on while the PC is inside: the house's footprint up to the wall tops, its roof, and its walls
+  house: { box: Box3, roof: Mesh, wallList: Wall[] }
+}
+
+export interface Wall {
+  mesh: Mesh
+  // the standing wall's box, whatever its height now
+  box: Box3
+  // the things hung on it, hidden while it is down
+  hungList: Mesh[]
 }
 
 interface Point {
@@ -44,6 +54,8 @@ const GATE_W = 2
 const HEDGE_H = 1
 const PATH_W = 1.2
 const MIN_SEGMENT_M = 0.05
+// a hung thing touches its wall's face: the box test allows for rounding
+const TOUCH_M = 0.01
 const EMPTY_SETUP_OPACITY = 0.3
 const SETUP_Z = -6.55
 const BED = { w: 1.2, h: 0.45, d: 2.4, color: 0x6b4a2b }
@@ -102,36 +114,42 @@ export function BUILD_PLOT (): Plot {
   }
 
   // a clickable object hung on the south face of the wall running east-west at `wallZ`: it blocks nothing on the floor
-  function addOnWall (_: Omit<Box, 'z'> & PanelTarget & { wallZ: number }): void {
-    addBox({ ..._, z: _.wallZ + WALL_T / 2 + _.d / 2 }).userData = { kind: _.kind, id: _.id }
+  function addOnWall (_: Omit<Box, 'z'> & PanelTarget & { wallZ: number }): Mesh {
+    const mesh = addBox({ ..._, z: _.wallZ + WALL_T / 2 + _.d / 2 })
+    mesh.userData = { kind: _.kind, id: _.id }
+    return mesh
   }
 
   // an axis-aligned wall from `from` to `to`, cut by its gaps (in ascending order)
-  function addWallLine (_: { from: Point, to: Point, gapList?: Gap[], h?: number, color?: number }): void {
+  function addWallLine (_: { from: Point, to: Point, gapList?: Gap[], h?: number, color?: number }): Mesh[] {
     const bAlongX = _.from.z === _.to.z
     const h = _.h ?? WALL_H
     const color = _.color ?? COLOR.wall
     const fixed = bAlongX ? _.from.z : _.from.x
     const end = (bAlongX ? _.to.x : _.to.z) + WALL_T / 2
     const cutList = (_.gapList ?? []).map(gap => ({ from: gap.at - (gap.w ?? DOOR_W) / 2, to: gap.at + (gap.w ?? DOOR_W) / 2 }))
+    const meshList: Mesh[] = []
     let start = (bAlongX ? _.from.x : _.from.z) - WALL_T / 2
     for (const cut of [...cutList, { from: end, to: end }]) {
       const length = cut.from - start
       if (length > MIN_SEGMENT_M) {
         const mid = start + length / 2
-        addSolid(bAlongX ? { w: length, h, d: WALL_T, x: mid, z: fixed, color } : { w: WALL_T, h, d: length, x: fixed, z: mid, color })
+        meshList.push(addSolid(bAlongX ? { w: length, h, d: WALL_T, x: mid, z: fixed, color } : { w: WALL_T, h, d: length, x: fixed, z: mid, color }))
       }
       start = cut.to
     }
+    return meshList
   }
 
   // the four sides of a rectangle, the north and south ones cut by their gaps
-  function addWallRectangle (_: typeof PLOT & { northGapList: Gap[], southGapList: Gap[], h?: number, color?: number }): void {
+  function addWallRectangle (_: typeof PLOT & { northGapList: Gap[], southGapList: Gap[], h?: number, color?: number }): Mesh[] {
     const { x0, z0, x1, z1, h, color } = _
-    addWallLine({ from: { x: x0, z: z0 }, to: { x: x1, z: z0 }, gapList: _.northGapList, h, color })
-    addWallLine({ from: { x: x0, z: z1 }, to: { x: x1, z: z1 }, gapList: _.southGapList, h, color })
-    addWallLine({ from: { x: x0, z: z0 }, to: { x: x0, z: z1 }, h, color })
-    addWallLine({ from: { x: x1, z: z0 }, to: { x: x1, z: z1 }, h, color })
+    return [
+      ...addWallLine({ from: { x: x0, z: z0 }, to: { x: x1, z: z0 }, gapList: _.northGapList, h, color }),
+      ...addWallLine({ from: { x: x0, z: z1 }, to: { x: x1, z: z1 }, gapList: _.southGapList, h, color }),
+      ...addWallLine({ from: { x: x0, z: z0 }, to: { x: x0, z: z1 }, h, color }),
+      ...addWallLine({ from: { x: x1, z: z0 }, to: { x: x1, z: z1 }, h, color }),
+    ]
   }
 
   // decoration: flat strips you walk over
@@ -161,11 +179,13 @@ export function BUILD_PLOT (): Plot {
 
   // the house: the Consultation room's door and the front door on the south side, the back door to the Garden on the north side
   addBox({ w: HOUSE.x1 - HOUSE.x0, h: 0.01, d: HOUSE.z1 - HOUSE.z0, x: (HOUSE.x0 + HOUSE.x1) / 2, z: (HOUSE.z0 + HOUSE.z1) / 2, color: COLOR.floor })
-  addWallRectangle({ ...HOUSE, northGapList: [{ at: 0 }], southGapList: [{ at: -4 }, { at: 4 }] })
-  // the Laboratory behind the front rooms, joined to the living room only
-  addWallLine({ from: { x: HOUSE.x0, z: -2 }, to: { x: HOUSE.x1, z: -2 }, gapList: [{ at: 5.5 }] })
-  // the Consultation room (west) and the living room (east)
-  addWallLine({ from: { x: 0, z: -2 }, to: { x: 0, z: HOUSE.z1 }, gapList: [{ at: 0.5 }] })
+  const houseWallList = [
+    ...addWallRectangle({ ...HOUSE, northGapList: [{ at: 0 }], southGapList: [{ at: -4 }, { at: 4 }] }),
+    // the Laboratory behind the front rooms, joined to the living room only
+    ...addWallLine({ from: { x: HOUSE.x0, z: -2 }, to: { x: HOUSE.x1, z: -2 }, gapList: [{ at: 5.5 }] }),
+    // the Consultation room (west) and the living room (east)
+    ...addWallLine({ from: { x: 0, z: -2 }, to: { x: 0, z: HOUSE.z1 }, gapList: [{ at: 0.5 }] }),
+  ]
   const roof = addBox({ w: HOUSE.x1 - HOUSE.x0 + 0.6, h: 0.2, d: HOUSE.z1 - HOUSE.z0 + 0.6, x: (HOUSE.x0 + HOUSE.x1) / 2, y: WALL_H, z: (HOUSE.z0 + HOUSE.z1) / 2, color: COLOR.roof })
   colliderList.push(roof)
 
@@ -178,8 +198,10 @@ export function BUILD_PLOT (): Plot {
 
   // the Consultation room: the desk, the calendar and clock on the wall shared with the Laboratory, the 4 waiting chairs along the outer wall
   addSolid({ w: 1.4, h: 0.75, d: 0.7, x: -3.5, z: -0.5, color: CHAIR.color })
-  addOnWall({ kind: 'calendar', id: 'calendar', w: 0.6, h: 0.5, d: 0.05, x: -6.2, y: 1.2, wallZ: -2, color: 0xffffff })
-  addOnWall({ kind: 'clock', id: 'clock', w: 0.35, h: 0.35, d: 0.05, x: -5.3, y: 1.3, wallZ: -2, color: 0x303030 })
+  const hungList = [
+    addOnWall({ kind: 'calendar', id: 'calendar', w: 0.6, h: 0.5, d: 0.05, x: -6.2, y: 1.2, wallZ: -2, color: 0xffffff }),
+    addOnWall({ kind: 'clock', id: 'clock', w: 0.35, h: 0.35, d: 0.05, x: -5.3, y: 1.3, wallZ: -2, color: 0x303030 }),
+  ]
   for (const z of [-0.6, 0.2, 1, 1.8]) {
     addSolid({ ...CHAIR, x: -7.55, z })
   }
@@ -193,5 +215,11 @@ export function BUILD_PLOT (): Plot {
     addThing({ kind: 'bed', id: `bed-${index + 1}`, ...BED, x, z: -12 })
   }
 
-  return { group, navInputList, colliderList, start: new Vector3(4, 0, 5) }
+  const wallList = houseWallList.map(mesh => {
+    const box = new Box3().setFromObject(mesh)
+    return { mesh, box, hungList: hungList.filter(each => box.intersectsBox(new Box3().setFromObject(each).expandByScalar(TOUCH_M))) }
+  })
+  const house = { box: new Box3(new Vector3(HOUSE.x0, 0, HOUSE.z0), new Vector3(HOUSE.x1, WALL_H, HOUSE.z1)), roof, wallList }
+
+  return { group, navInputList, colliderList, start: new Vector3(4, 0, 5), house }
 }

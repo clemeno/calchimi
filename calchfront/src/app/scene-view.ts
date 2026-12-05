@@ -2,8 +2,8 @@ import { Component, DestroyRef, ElementRef, inject } from '@angular/core'
 import type { NavMesh, NavMeshQuery, Vector3 as NavPoint } from '@recast-navigation/core'
 import CameraControls from 'camera-controls'
 import { IS_SET } from 'cme-utils'
-import type { AnimationAction } from 'three'
-import { AnimationClip, AnimationMixer, Box3, Color, DirectionalLight, Group, HemisphereLight, MathUtils, Matrix4, Mesh, PerspectiveCamera, Quaternion, Raycaster, Scene, SkinnedMesh, Sphere, Spherical, Texture, Vector2, Vector3, Vector4, WebGLRenderer } from 'three'
+import type { AnimationAction, Object3D } from 'three'
+import { AnimationClip, AnimationMixer, Box3, Color, DirectionalLight, Euler, Group, HemisphereLight, MathUtils, Matrix4, Mesh, PerspectiveCamera, Quaternion, Ray, Raycaster, Scene, SkinnedMesh, Sphere, Spherical, Texture, Vector2, Vector3, Vector4, WebGLRenderer } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Game } from './game.service'
 import { BUILD_PLOT } from './plot'
@@ -41,6 +41,17 @@ const MAX_PIXEL_RATIO = 1.5
 // the longest frame the PC moves by: a long frame after a stall must not teleport it
 const MAX_FRAME_S = 0.1
 const MOUSE_LEFT = 0
+const MOUSE_RIGHT = 2
+const HEAD_TURN_RATE = 6
+const HEAD_MAX_YAW = 70 * DEG
+// the nod limit, from the prototype
+const HEAD_MAX_PITCH = 0.6
+// a focus this close on the ground has no clear direction: the head looks ahead
+const NEAR_FOCUS_M = 0.5
+// within this of straight behind, the sign of a focus's angle flips with the idle sway
+const BEHIND_SLACK = 10 * DEG
+// how high a wall stands while the cutaway drops it
+const CUT_H = 0.3
 const ARRIVED_M = 1e-3
 const ANIMATION_FADE_S = 0.2
 // the Mage's held items: the PC works with bare hands
@@ -78,16 +89,31 @@ export class SceneView {
   // the remaining waypoints of a click walk
   private path: NavPoint[] = []
   private nav: { navMesh: NavMesh, query: NavMeshQuery } | null = null
-  private animation: { mixer: AnimationMixer, idle: AnimationAction, walk: AnimationAction } | null = null
+  private animation: { mixer: AnimationMixer, idle: AnimationAction, walk: AnimationAction, head: Object3D, neck: Object3D } | null = null
   private bWalkPlaying = false
-  // the press that may become a click or a tap: one pointer down, none before it
-  private down: { x: number, y: number, t: number, button: number } | null = null
+  // what the head looks at, the last point clicked, or null to look ahead; its yaw is in world angles
+  private headFocus: Vector3 | null = null
+  // a click walk to anything but an object ends the look once the PC gets there
+  private bFocusEndsWithWalk = false
+  private headYaw = Math.PI
+  private headPitch = 0
+  // the head's animated pose, without the turn
+  private readonly headPose = new Quaternion()
+  // the press that may become a click or a tap: one pointer down, none before it; bDragged once it strays past a tap's 8 px
+  private down: { x: number, y: number, t: number, button: number, pointerId: number, bDragged: boolean } | null = null
   private pointerCount = 0
   private readonly raycaster = new Raycaster()
   private readonly cameraRaycaster = new Raycaster()
   private readonly target = new Vector3()
   private readonly scratch = new Vector3()
   private readonly previous = new Vector3()
+  private readonly eye = new Vector3()
+  private readonly headPosition = new Vector3()
+  private readonly ray = new Ray()
+  private readonly euler = new Euler(0, 0, 0, 'YXZ')
+  private readonly turn = new Quaternion()
+  private readonly neckTurn = new Quaternion()
+  private readonly pcInverse = new Quaternion()
 
   constructor () {
     const game = inject(Game)
@@ -140,18 +166,28 @@ export class SceneView {
     const listening = new AbortController()
     canvas.addEventListener('pointerdown', event => {
       this.pointerCount += 1
-      this.down = this.pointerCount === 1 ? { x: event.clientX, y: event.clientY, t: event.timeStamp, button: event.button } : null
+      this.down = this.pointerCount === 1 ? { x: event.clientX, y: event.clientY, t: event.timeStamp, button: event.button, pointerId: event.pointerId, bDragged: false } : null
     })
+    // a drag that comes back to where it started is still a drag
+    window.addEventListener('pointermove', event => {
+      const { down } = this
+      if (IS_SET(down) && down.pointerId === event.pointerId && Math.hypot(event.clientX - down.x, event.clientY - down.y) > TAP_MAX_PX) {
+        down.bDragged = true
+      }
+    }, { signal: listening.signal })
     window.addEventListener('pointerup', event => {
       this.pointerCount = Math.max(0, this.pointerCount - 1)
       const { down } = this
-      if (IS_SET(down) && down.button === MOUSE_LEFT) {
-        const bTap = event.timeStamp - down.t <= TAP_MAX_MS && Math.hypot(event.clientX - down.x, event.clientY - down.y) <= TAP_MAX_PX
-        if (event.pointerType === 'mouse' || bTap) {
-          this.walkToPointer(event)
+      if (IS_SET(down) && down.pointerId === event.pointerId) {
+        const bStill = !down.bDragged && Math.hypot(event.clientX - down.x, event.clientY - down.y) <= TAP_MAX_PX
+        const bWalk = down.button === MOUSE_LEFT && (event.pointerType === 'mouse' || (event.timeStamp - down.t <= TAP_MAX_MS && bStill))
+        // a right drag orbits; a right click without one only turns the head
+        const bLook = down.button === MOUSE_RIGHT && bStill
+        if (bWalk || bLook) {
+          this.clickAt({ event, bWalk })
         }
+        this.down = null
       }
-      this.down = null
     }, { signal: listening.signal })
     window.addEventListener('pointercancel', () => {
       this.pointerCount = Math.max(0, this.pointerCount - 1)
@@ -198,9 +234,12 @@ export class SceneView {
     })
   }
 
-  // stops a click walk; the app's keyboard handler calls it on Esc
+  // stops a click walk, and the look at the ground point it was going to; the app's keyboard handler calls it on Esc
   cancelWalk (): void {
     this.path = []
+    if (this.bFocusEndsWithWalk) {
+      this.headFocus = null
+    }
   }
 
   // recast loads with the Plot, through a dynamic import, so it stays out of the initial bundle
@@ -230,6 +269,11 @@ export class SceneView {
     if (!IS_SET(idleClip) || !IS_SET(walkClip)) {
       throw new Error('Mage.glb lacks its Idle or Walking_A clip')
     }
+    const head = mage.getObjectByName('head')
+    const neck = head?.parent
+    if (!IS_SET(head) || !IS_SET(neck)) {
+      throw new Error('Mage.glb lacks its head bone')
+    }
     for (const name of HIDDEN_NODE_LIST) {
       const node = mage.getObjectByName(name)
       if (IS_SET(node)) {
@@ -239,25 +283,32 @@ export class SceneView {
     // never uploaded to the GPU after a destroy, so there is nothing to dispose
     if (!destroyRef.destroyed) {
       const mixer = new AnimationMixer(mage)
-      this.animation = { mixer, idle: mixer.clipAction(idleClip), walk: mixer.clipAction(walkClip) }
+      this.animation = { mixer, idle: mixer.clipAction(idleClip), walk: mixer.clipAction(walkClip), head, neck }
       this.animation.idle.play()
+      this.headPose.copy(head.quaternion)
       mage.scale.setScalar(MAGE_SCALE)
       this.pc.add(mage)
     }
   }
 
-  // a left click or a tap walks to the ground under it, along a navmesh path
-  private walkToPointer (event: PointerEvent): void {
+  // the head looks at the point or object clicked; a left click or a tap also walks to the ground under it, along a navmesh path
+  private clickAt (_: { event: PointerEvent, bWalk: boolean }): void {
     const rect = this.renderer.domElement.getBoundingClientRect()
-    const ndc = new Vector2((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1)
+    const ndc = new Vector2((_.event.clientX - rect.left) / rect.width * 2 - 1, -(_.event.clientY - rect.top) / rect.height * 2 + 1)
     this.raycaster.setFromCamera(ndc, this.camera)
-    const [hit] = this.raycaster.intersectObject(this.plot.group)
-    if (IS_SET(hit) && IS_SET(this.nav)) {
-      const { query } = this.nav
-      const end = query.findClosestPoint({ x: hit.point.x, y: 0, z: hit.point.z }, NAV_QUERY_OPTION)
-      const result = end.success ? query.computePath(this.pc.position, end.point, NAV_QUERY_OPTION) : null
-      if (IS_SET(result) && result.success) {
-        this.path = result.path
+    // hidden meshes take no click: the roof while the PC is inside, what hangs on a dropped wall
+    const hit = this.raycaster.intersectObject(this.plot.group).find(each => each.object.visible)
+    if (IS_SET(hit)) {
+      const bObject = 'kind' in hit.object.userData
+      this.headFocus = bObject ? new Box3().setFromObject(hit.object).getCenter(new Vector3()) : hit.point.clone()
+      this.bFocusEndsWithWalk = _.bWalk && !bObject
+      if (_.bWalk && IS_SET(this.nav)) {
+        const { query } = this.nav
+        const end = query.findClosestPoint({ x: hit.point.x, y: 0, z: hit.point.z }, NAV_QUERY_OPTION)
+        const result = end.success ? query.computePath(this.pc.position, end.point, NAV_QUERY_OPTION) : null
+        if (IS_SET(result) && result.success) {
+          this.path = result.path
+        }
       }
     }
   }
@@ -303,6 +354,9 @@ export class SceneView {
       budget -= stride
       if (stride === distance) {
         this.path.shift()
+        if (this.path.length === 0 && this.bFocusEndsWithWalk) {
+          this.headFocus = null
+        }
       }
       waypoint = this.path[0]
     }
@@ -326,19 +380,83 @@ export class SceneView {
         from.fadeOut(ANIMATION_FADE_S)
         to.reset().fadeIn(ANIMATION_FADE_S).play()
       }
-      this.animation.mixer.update(dt)
+      const { mixer, head, neck } = this.animation
+      // the mixer writes a bone back only when its animated value changes: undo last frame's turn first, or the turns pile up
+      head.quaternion.copy(this.headPose)
+      mixer.update(dt)
+      this.headPose.copy(head.quaternion)
+      this.stepHead({ dt, bMoving, head, neck })
     }
     // the camera follows without lag; its own smoothing only eases orbit and zoom
     controls.moveTo(pc.position.x, pc.position.y + TARGET_HEIGHT, pc.position.z, false)
+    this.stepCutaway()
     controls.update(dt)
     // camera-controls tests its colliders from the target, before the shoulder offset moves the camera aside: pull it in front of whatever still stands between
     const target = controls.getTarget(this.target)
     const toCamera = this.scratch.subVectors(this.camera.position, target)
     this.cameraRaycaster.far = toCamera.length()
     this.cameraRaycaster.set(target, toCamera.normalize())
-    const [hit] = this.cameraRaycaster.intersectObjects(this.plot.colliderList, false)
+    const [hit] = this.cameraRaycaster.intersectObjects(controls.colliderMeshes, false)
     if (IS_SET(hit)) {
       this.camera.position.copy(target).addScaledVector(this.cameraRaycaster.ray.direction, Math.max(0, hit.distance - CAMERA_MARGIN_M))
     }
+  }
+
+  // the head turns toward its focus at 6/s, within ±70° of the body, on top of the animated pose; while the PC moves, a focus past that gives way to the walking direction
+  private stepHead (_: { dt: number, bMoving: boolean, head: Object3D, neck: Object3D }): void {
+    const { yaw } = this
+    let goalYaw = this.yawGoal
+    let goalPitch = 0
+    if (IS_SET(this.headFocus)) {
+      const toFocus = this.scratch.copy(this.headFocus).sub(_.head.getWorldPosition(this.headPosition))
+      const flat = Math.hypot(toFocus.x, toFocus.z)
+      const focusYaw = Math.atan2(toFocus.x, toFocus.z)
+      if (flat > NEAR_FOCUS_M && (!_.bMoving || Math.abs(WRAP_ANGLE(focusYaw - yaw)) <= HEAD_MAX_YAW)) {
+        goalYaw = focusYaw
+        goalPitch = Math.atan2(toFocus.y, flat)
+      }
+    }
+    const blend = Math.min(1, HEAD_TURN_RATE * _.dt)
+    const offset = WRAP_ANGLE(goalYaw - yaw)
+    const turned = WRAP_ANGLE(this.headYaw - yaw)
+    // right behind the PC, the head keeps the side it is turned to instead of swinging between the limits
+    const side = Math.abs(offset) > Math.PI - BEHIND_SLACK && turned !== 0 ? Math.sign(turned) : Math.sign(offset)
+    // the goal is held within the neck's reach, so a head turned to the limit leaves it as soon as the focus moves
+    this.headYaw += WRAP_ANGLE(yaw + side * Math.min(Math.abs(offset), HEAD_MAX_YAW) - this.headYaw) * blend
+    this.headPitch += (MathUtils.clamp(goalPitch, -HEAD_MAX_PITCH, HEAD_MAX_PITCH) - this.headPitch) * blend
+    // the body turns too: the head's yaw is clamped again, relative to it
+    const relativeYaw = MathUtils.clamp(WRAP_ANGLE(this.headYaw - yaw), -HEAD_MAX_YAW, HEAD_MAX_YAW)
+    // the turn in the PC's frame (a positive x rotation nods down), carried into the neck's frame: neck⁻¹ · turn · neck
+    const turn = this.turn.setFromEuler(this.euler.set(-this.headPitch, relativeYaw, 0))
+    const neck = _.neck.getWorldQuaternion(this.neckTurn).premultiply(this.pcInverse.copy(this.pc.quaternion).invert())
+    turn.multiply(neck).premultiply(neck.invert())
+    _.head.quaternion.premultiply(turn)
+  }
+
+  // the cutaway (spec #19, Plot layout): while the PC is inside, the roof hides and each wall standing between the camera and the PC drops, with what hangs on it
+  private stepCutaway (): void {
+    const { house, colliderList } = this.plot
+    const feet = this.pc.position
+    const bInside = house.box.containsPoint(feet)
+    house.roof.visible = !bInside
+    // where the camera goes before any pull-in, so a dropped wall stays down: the orbit's end, moved aside to the shoulder
+    const eye = this.controls.getPosition(this.eye, true).add(this.scratch.set(SHOULDER_X, -SHOULDER_Y, 0).applyQuaternion(this.camera.quaternion))
+    const length = eye.distanceTo(feet)
+    this.ray.set(eye, this.scratch.subVectors(feet, eye).normalize())
+    for (const wall of house.wallList) {
+      // the segment from the camera to the feet, which every part of the PC a wall hides also crosses, against the standing wall itself, not its whole plane
+      const hit = bInside ? this.ray.intersectBox(wall.box, this.scratch) : null
+      const bDown = IS_SET(hit) && eye.distanceTo(hit) <= length
+      // walls stand on the ground: the box's top is the full height
+      const height = bDown ? CUT_H : wall.box.max.y
+      wall.mesh.scale.y = height / wall.box.max.y
+      wall.mesh.position.y = height / 2
+      wall.mesh.updateMatrixWorld()
+      for (const each of wall.hungList) {
+        each.visible = !bDown
+      }
+    }
+    // hidden meshes pull nothing in; a dropped wall still does, at its new height
+    this.controls.colliderMeshes = colliderList.filter(mesh => mesh.visible)
   }
 }

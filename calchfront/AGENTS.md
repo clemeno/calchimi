@@ -10,8 +10,8 @@ Run `npm run check` (lint, the scripts' typecheck, tests once, build) after ever
 
 - `src/app/game/`: the game core, framework-free TypeScript (ADR 0002). Lint bans Angular, Three.js, camera-controls and recast imports in it.
 - `src/app/game.service.ts`: the `Game` service holds the state in a signal and turns real frame time into game time (ADR 0003).
-- `src/app/scene-view.ts`: the one component owning the canvas and the render loop, which calls `game.tick` every frame (ADR 0001). It also owns the camera, the navmesh (recast, loaded through a dynamic `import()`), the PC and the pointer input. It never runs game rules: a click on a mesh only sets `game.panelTarget`.
-- `src/app/plot.ts`: `BUILD_PLOT()` builds the Plot from primitive shapes. Every clickable mesh carries `userData = { kind, id }`.
+- `src/app/scene-view.ts`: the one component owning the canvas and the render loop, which calls `game.tick` every frame (ADR 0001). It also owns the camera and the cutaway, the navmesh (recast, loaded through a dynamic `import()`), the PC and its head look, and the pointer input. It never runs game rules: a click on a mesh only sets `game.panelTarget`.
+- `src/app/plot.ts`: `BUILD_PLOT()` builds the Plot from primitive shapes, and hands the scene the house's footprint, roof and walls (with what hangs on each) for the cutaway. Every clickable mesh carries `userData = { kind, id }`.
 - `src/app/app.ts`: the app's one keyboard handler, which runs the spec's Esc order. Later features add their keys and Esc steps there, not in new listeners.
 - `public/models/`: served GLB files, outside the bundle. `Mage.glb` (the PC) comes from [KayKit Adventurers 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0), CC0.
 

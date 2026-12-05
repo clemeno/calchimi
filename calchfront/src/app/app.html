@@ -1,2 +1,21 @@
-<app-scene-view />
-<p class="coins" title="Coins"><mat-icon aria-hidden="false" aria-label="Coins">toll</mat-icon>{{ game.state().coins }}</p>
+<mat-sidenav-container [hasBackdrop]="false">
+  <mat-sidenav mode="side" position="end" disableClose [opened]="bSide()">
+    @if (bSide()) {
+      <app-panel />
+    }
+  </mat-sidenav>
+  <mat-sidenav-content>
+    <app-scene-view [bottomInset]="sheetHeight()" />
+    <p class="coins" title="Coins"><mat-icon aria-hidden="false" aria-label="Coins">toll</mat-icon>{{ game.state().coins }}</p>
+    @if (prompt(); as prompt) {
+      <button type="button" class="prompt" (click)="openFacing()">
+        @if (prompt.key === '') {
+          <mat-icon aria-hidden="false" aria-label="Tap">touch_app</mat-icon>
+        } @else {
+          <kbd>{{ prompt.key }}</kbd>
+        }
+        <span>{{ prompt.name }}</span>
+      </button>
+    }
+  </mat-sidenav-content>
+</mat-sidenav-container>

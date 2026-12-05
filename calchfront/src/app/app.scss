@@ -3,6 +3,23 @@
   inset: 0;
 }
 
+mat-sidenav-container {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+}
+
+// the object panels' width; the scene shrinks beside it
+mat-sidenav {
+  width: clamp(320px, 26vw, 440px);
+  border-left: 1px solid var(--mat-sys-outline-variant);
+}
+
+mat-sidenav-content {
+  position: relative;
+  overflow: hidden;
+}
+
 // the HUD sits inside the safe areas of notched phones (viewport-fit=cover)
 .coins {
   position: absolute;
@@ -20,5 +37,34 @@
 
   mat-icon {
     color: #ffd54a;
+  }
+}
+
+.prompt {
+  position: absolute;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 32px);
+  padding: 8px 16px 8px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 62%);
+  color: white;
+  font: var(--mat-sys-title-medium);
+  cursor: pointer;
+
+  kbd {
+    min-width: 28px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: white;
+    color: black;
+    font: 600 15px/24px Roboto, sans-serif;
+    text-align: center;
+    box-shadow: 0 2px 0 #999;
   }
 }

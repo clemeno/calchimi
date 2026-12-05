@@ -16,6 +16,9 @@ export interface PanelTarget {
   id: string
 }
 
+// the kinds of object with a panel; a click or F opens only these
+export const PANEL_KIND_LIST = ['bed']
+
 // holds the game state for Angular and drives game time from the scene's render loop (ADR 0002)
 @Injectable({ providedIn: 'root' })
 export class Game {
@@ -25,6 +28,8 @@ export class Game {
   // `now` floored to the real second, for countdowns: a signal notifies only when its value changes
   readonly clock = signal(this.now)
   readonly panelTarget = signal<PanelTarget | null>(null)
+  // the object F or Enter would open, set by the scene when it changes: the prompt names it
+  readonly facingTarget = signal<PanelTarget | null>(null)
 
   tick (dtMs: number): void {
     this.now += Math.min(dtMs, MAX_TICK_MS) * GAME_SPEED

@@ -1,15 +1,28 @@
 import { NEW_GAME } from './game-state'
 
 describe('NEW_GAME', () => {
-  it('starts on 2027-01-01 at 08:00 UTC with 30 Coins', () => {
-    const { seed, ...rest } = NEW_GAME()
+  it('starts on 2027-01-01 at 08:00 UTC with 30 Coins and an empty Stock', () => {
+    const { now, coins, stock } = NEW_GAME()
 
-    expect(rest).toEqual({ now: Date.parse('2027-01-01T08:00:00Z'), coins: 30 })
+    expect({ now, coins, stock }).toEqual({ now: Date.parse('2027-01-01T08:00:00Z'), coins: 30, stock: {} })
   })
 
   it('draws a 32-bit unsigned seed', () => {
     const { seed } = NEW_GAME()
 
     expect(Number.isInteger(seed) && 0 <= seed && seed < 2 ** 32).toBe(true)
+  })
+
+  it('plants peppermint, chamomile and lemon balm in Beds 1 to 3, and leaves Beds 4 to 6 empty', () => {
+    const { bedList } = NEW_GAME()
+
+    expect(bedList.map(bed => [bed.id, bed.plant?.plantId ?? null])).toEqual([
+      ['bed-1', 'peppermint'],
+      ['bed-2', 'chamomile'],
+      ['bed-3', 'lemon-balm'],
+      ['bed-4', null],
+      ['bed-5', null],
+      ['bed-6', null],
+    ])
   })
 })

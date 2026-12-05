@@ -1,11 +1,14 @@
-import { Component, DestroyRef, ElementRef, inject } from '@angular/core'
+import { Component, DestroyRef, ElementRef, effect, inject, input } from '@angular/core'
 import type { NavMesh, NavMeshQuery, Vector3 as NavPoint } from '@recast-navigation/core'
 import CameraControls from 'camera-controls'
 import { IS_SET } from 'cme-utils'
 import type { AnimationAction, Object3D } from 'three'
 import { AnimationClip, AnimationMixer, Box3, Color, DirectionalLight, Euler, Group, HemisphereLight, MathUtils, Matrix4, Mesh, PerspectiveCamera, Quaternion, Ray, Raycaster, Scene, SkinnedMesh, Sphere, Spherical, Texture, Vector2, Vector3, Vector4, WebGLRenderer } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { Game } from './game.service'
+import type { GrowthStage } from './game/bed'
+import { GET_BED_GROWTH } from './game/bed'
+import type { PanelTarget } from './game.service'
+import { Game, PANEL_KIND_LIST } from './game.service'
 import { BUILD_PLOT } from './plot'
 
 CameraControls.install({ THREE: { Box3, MathUtils, Matrix4, Quaternion, Raycaster, Sphere, Spherical, Vector2, Vector3, Vector4 } })
@@ -62,9 +65,46 @@ const MAGE_SCALE = 0.8
 const NAV_MESH_CONFIG = { cs: 0.1, ch: 0.1, walkableRadius: 3, walkableHeight: 18, walkableClimb: 2 }
 // the y extent stays below the 0.45 m Bed tops, so a click never snaps onto the navmesh island on top of furniture
 const NAV_QUERY_OPTION = { halfExtents: { x: 3, y: 0.25, z: 3 } }
+// an object's panel opens within this flat distance of its box; F and Enter pick within it and this half-angle of the camera's look
+const REACH_M = 1.2
+const FACING_HALF_ANGLE = 30 * DEG
+// a plant's look by growth stage, so its readiness shows from a distance
+const STAGE_LOOK: Record<GrowthStage, { height: number, color: number }> = {
+  sprout: { height: 0.3, color: 0xb5d98a },
+  growing: { height: 0.65, color: 0x7cb342 },
+  ready: { height: 1, color: 0x2e7d32 },
+}
 
 function WRAP_ANGLE (v: number): number {
   return Math.atan2(Math.sin(v), Math.cos(v))
+}
+
+// a mesh is drawn, and takes clicks, only while it and every ancestor are visible: an empty Bed hides its plant's group, not each tuft
+function IS_SHOWN (v: Object3D): boolean {
+  let bShown = v.visible
+  v.traverseAncestors(ancestor => { bShown &&= ancestor.visible })
+  return bShown
+}
+
+// the distance from a point to a box, on the ground plane
+function FLAT_DISTANCE_TO_BOX (_: { point: Vector3, box: Box3 }): number {
+  const { point, box } = _
+  return Math.hypot(Math.max(box.min.x - point.x, 0, point.x - box.max.x), Math.max(box.min.z - point.z, 0, point.z - box.max.z))
+}
+
+// the smallest angle on the ground plane between a direction and any point of a box seen from outside it: a convex shape spans the angles of its corners
+function FLAT_ANGLE_TO_BOX (_: { origin: Vector3, direction: Vector3, box: Box3 }): number {
+  const { origin, direction, box } = _
+  const angleList = [[box.min.x, box.min.z], [box.min.x, box.max.z], [box.max.x, box.min.z], [box.max.x, box.max.z]].map(([x = 0, z = 0]) => {
+    const dx = x - origin.x
+    const dz = z - origin.z
+    return Math.atan2(direction.x * dz - direction.z * dx, direction.x * dx + direction.z * dz)
+  })
+  const low = Math.min(...angleList)
+  const high = Math.max(...angleList)
+  // corners on both sides of straight behind wrap past ±180°: the box is behind
+  const bBehind = high - low > Math.PI
+  return bBehind ? Math.PI : low <= 0 && high >= 0 ? 0 : Math.min(Math.abs(low), Math.abs(high))
 }
 
 // the one component that owns the canvas and the render loop, which drives game time (ADR 0001)
@@ -76,11 +116,14 @@ function WRAP_ANGLE (v: number): number {
 export class SceneView {
   // the movement keys held down, kept by the app's keyboard handler
   readonly heldCodeSet = new Set<string>()
+  // the height a bottom sheet covers, in CSS pixels: the view shifts up to frame the PC in the strip above it
+  readonly bottomInset = input(0)
 
   private readonly renderer = new WebGLRenderer({ antialias: true })
   private readonly camera = new PerspectiveCamera(MAX_VERTICAL_FOV, 1, 0.05, 300)
   private readonly controls = new CameraControls(this.camera, this.renderer.domElement)
   private readonly scene = new Scene()
+  private readonly game = inject(Game)
   private readonly plot = BUILD_PLOT()
   // the PC's position and facing: view state, never saved; the Mage model joins it once loaded
   private readonly pc = new Group()
@@ -95,6 +138,10 @@ export class SceneView {
   private headFocus: Vector3 | null = null
   // a click walk to anything but an object ends the look once the PC gets there
   private bFocusEndsWithWalk = false
+  // the object a click walk goes to: its panel opens once the PC is within reach of its box
+  private reach: { target: PanelTarget, box: Box3 } | null = null
+  // each Bed plant's last shown stage, or 'empty': the plant's mesh changes only when it does
+  private readonly stageById = new Map<string, string>()
   private headYaw = Math.PI
   private headPitch = 0
   // the head's animated pose, without the turn
@@ -109,6 +156,7 @@ export class SceneView {
   private readonly previous = new Vector3()
   private readonly eye = new Vector3()
   private readonly headPosition = new Vector3()
+  private readonly look = new Vector3()
   private readonly ray = new Ray()
   private readonly euler = new Euler(0, 0, 0, 'YXZ')
   private readonly turn = new Quaternion()
@@ -116,7 +164,7 @@ export class SceneView {
   private readonly pcInverse = new Quaternion()
 
   constructor () {
-    const game = inject(Game)
+    const { game } = this
     const destroyRef = inject(DestroyRef)
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement
     const { renderer, camera, controls, scene, plot, pc } = this
@@ -158,9 +206,10 @@ export class SceneView {
       // three's fov is vertical: derive it from the horizontal one, capped for screens held upright
       camera.fov = Math.min(2 * Math.atan(Math.tan(HORIZONTAL_FOV * DEG / 2) / aspect) / DEG, MAX_VERTICAL_FOV)
       camera.aspect = aspect
-      camera.updateProjectionMatrix()
+      this.frameView()
     })
     resizeObserver.observe(host)
+    effect(() => { this.frameView() })
 
     // Pointer Events only: a mouse orbits with a right drag, so a left click always walks; a finger orbits by dragging, so only a tap walks
     const listening = new AbortController()
@@ -234,11 +283,24 @@ export class SceneView {
     })
   }
 
-  // stops a click walk, and the look at the ground point it was going to; the app's keyboard handler calls it on Esc
+  // stops a click walk, with the panel it was going to open and the look at the ground point it was going to; the app's keyboard handler calls it on Esc
   cancelWalk (): void {
     this.path = []
+    this.reach = null
     if (this.bFocusEndsWithWalk) {
       this.headFocus = null
+    }
+  }
+
+  // a bottom sheet's height shifts the view up by half of it, so the PC sits in the middle of the strip above it
+  private frameView (): void {
+    const { camera } = this
+    const { width, height } = this.renderer.domElement.getBoundingClientRect()
+    const inset = this.bottomInset()
+    if (inset > 0 && width > 0) {
+      camera.setViewOffset(width, height, 0, inset / 2, width, height)
+    } else {
+      camera.clearViewOffset()
     }
   }
 
@@ -291,24 +353,39 @@ export class SceneView {
     }
   }
 
-  // the head looks at the point or object clicked; a left click or a tap also walks to the ground under it, along a navmesh path
+  // the head looks at the point or object clicked; a left click or a tap also walks along a navmesh path, to the ground under it or to an object's nearest side, and cancels the walk before it
   private clickAt (_: { event: PointerEvent, bWalk: boolean }): void {
     const rect = this.renderer.domElement.getBoundingClientRect()
     const ndc = new Vector2((_.event.clientX - rect.left) / rect.width * 2 - 1, -(_.event.clientY - rect.top) / rect.height * 2 + 1)
     this.raycaster.setFromCamera(ndc, this.camera)
-    // hidden meshes take no click: the roof while the PC is inside, what hangs on a dropped wall
-    const hit = this.raycaster.intersectObject(this.plot.group).find(each => each.object.visible)
+    // hidden meshes take no click: the roof while the PC is inside, what hangs on a dropped wall, an empty Bed's plant
+    const hit = this.raycaster.intersectObject(this.plot.group).find(each => IS_SHOWN(each.object))
+    if (_.bWalk) {
+      this.cancelWalk()
+    }
     if (IS_SET(hit)) {
-      const bObject = 'kind' in hit.object.userData
+      const clicked = hit.object.userData as Partial<PanelTarget>
+      const bObject = IS_SET(clicked.kind)
       this.headFocus = bObject ? new Box3().setFromObject(hit.object).getCenter(new Vector3()) : hit.point.clone()
       this.bFocusEndsWithWalk = _.bWalk && !bObject
-      if (_.bWalk && IS_SET(this.nav)) {
-        const { query } = this.nav
-        const end = query.findClosestPoint({ x: hit.point.x, y: 0, z: hit.point.z }, NAV_QUERY_OPTION)
-        const result = end.success ? query.computePath(this.pc.position, end.point, NAV_QUERY_OPTION) : null
-        if (IS_SET(result) && result.success) {
-          this.path = result.path
-        }
+      const thing = this.plot.thingList.find(each => each.id === clicked.id && PANEL_KIND_LIST.includes(each.kind))
+      if (_.bWalk && IS_SET(thing) && FLAT_DISTANCE_TO_BOX({ point: this.pc.position, box: thing.box }) <= REACH_M) {
+        this.game.panelTarget.set({ kind: thing.kind, id: thing.id })
+      } else if (_.bWalk) {
+        this.reach = IS_SET(thing) ? { target: { kind: thing.kind, id: thing.id }, box: thing.box } : null
+        // an object's nearest side: the point of its box closest to the PC, which the navmesh moves out to where the PC can stand
+        this.walkTo(IS_SET(thing) ? thing.box.clampPoint(this.pc.position, new Vector3()) : hit.point)
+      }
+    }
+  }
+
+  private walkTo (point: Vector3): void {
+    if (IS_SET(this.nav)) {
+      const { query } = this.nav
+      const end = query.findClosestPoint({ x: point.x, y: 0, z: point.z }, NAV_QUERY_OPTION)
+      const result = end.success ? query.computePath(this.pc.position, end.point, NAV_QUERY_OPTION) : null
+      if (IS_SET(result) && result.success) {
+        this.path = result.path
       }
     }
   }
@@ -387,6 +464,11 @@ export class SceneView {
       this.headPose.copy(head.quaternion)
       this.stepHead({ dt, bMoving, head, neck })
     }
+    if (IS_SET(this.reach) && FLAT_DISTANCE_TO_BOX({ point: pc.position, box: this.reach.box }) <= REACH_M) {
+      this.game.panelTarget.set(this.reach.target)
+      this.reach = null
+    }
+    this.stepPlants()
     // the camera follows without lag; its own smoothing only eases orbit and zoom
     controls.moveTo(pc.position.x, pc.position.y + TARGET_HEIGHT, pc.position.z, false)
     this.stepCutaway()
@@ -399,6 +481,41 @@ export class SceneView {
     const [hit] = this.cameraRaycaster.intersectObjects(controls.colliderMeshes, false)
     if (IS_SET(hit)) {
       this.camera.position.copy(target).addScaledVector(this.cameraRaycaster.ray.direction, Math.max(0, hit.distance - CAMERA_MARGIN_M))
+    }
+    this.stepFacing()
+  }
+
+  // what F or Enter would open: the object in reach with the smallest angle to the camera's look from the PC's head, within the half-angle
+  private stepFacing (): void {
+    const origin = this.animation?.head.getWorldPosition(this.headPosition) ?? this.pc.position
+    const direction = this.camera.getWorldDirection(this.look)
+    let best: { target: PanelTarget, angle: number } | null = null
+    for (const thing of this.plot.thingList) {
+      const bInReach = PANEL_KIND_LIST.includes(thing.kind) && FLAT_DISTANCE_TO_BOX({ point: this.pc.position, box: thing.box }) <= REACH_M
+      const angle = bInReach ? FLAT_ANGLE_TO_BOX({ origin, direction, box: thing.box }) : Math.PI
+      if (angle <= FACING_HALF_ANGLE && angle < (best?.angle ?? Math.PI)) {
+        best = { target: { kind: thing.kind, id: thing.id }, angle }
+      }
+    }
+    const facing = this.game.facingTarget()
+    if (best?.target.id !== facing?.id) {
+      this.game.facingTarget.set(best?.target ?? null)
+    }
+  }
+
+  // each Bed's plant shows its growth stage, computed from the time every frame (spec #19, Modules)
+  private stepPlants (): void {
+    const state = this.game.state()
+    for (const [bedId, plant] of this.plot.plantById) {
+      const stage = GET_BED_GROWTH({ state, now: this.game.now, bedId })?.stage
+      if ((stage ?? 'empty') !== this.stageById.get(bedId)) {
+        this.stageById.set(bedId, stage ?? 'empty')
+        plant.group.visible = IS_SET(stage)
+        if (IS_SET(stage)) {
+          plant.group.scale.y = STAGE_LOOK[stage].height
+          plant.material.color.setHex(STAGE_LOOK[stage].color)
+        }
+      }
     }
   }
 

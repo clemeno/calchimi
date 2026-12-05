@@ -1,0 +1,83 @@
+import { Component, computed, DestroyRef, ElementRef, inject } from '@angular/core'
+import { MAT_BOTTOM_SHEET_DATA } from '@angular/material/bottom-sheet'
+import { MatButtonModule } from '@angular/material/button'
+import { MatIconModule } from '@angular/material/icon'
+import { IS_SET } from 'cme-utils'
+import { BedPanel } from './bed-panel'
+import type { GameState } from './game/game-state'
+import { PLANT_BY_ID } from './game/plant'
+import type { PanelTarget } from './game.service'
+import { Game } from './game.service'
+
+// what the app hands the panel in a bottom sheet: the sheet's height, for the scene to frame the PC above it
+export interface PanelSheetData {
+  onHeight: (v: number) => void
+}
+
+const PLACE_BY_KIND: Partial<Record<string, string>> = { bed: 'Garden' }
+
+/**
+ * The name of an object with a panel, as its panel and the prompt show it.
+ * @param _ - The state and the object
+ * @param _.state - The current state
+ * @param _.target - The object's kind and id
+ * @returns For example 'Peppermint bed' or 'Empty bed'
+ * @example
+ * ```typescript
+ * GET_TARGET_NAME({ state: NEW_GAME(), target: { kind: 'bed', id: 'bed-1' } }) // returns 'Peppermint bed'
+ * ```
+ */
+export function GET_TARGET_NAME (_: { state: GameState, target: PanelTarget }): string {
+  const plant = PLANT_BY_ID[_.state.bedList.find(bed => bed.id === _.target.id)?.plant?.plantId ?? '']
+  const bedName = IS_SET(plant) ? `${plant.name} bed` : 'Empty bed'
+
+  return _.target.kind === 'bed' ? bedName : _.target.id
+}
+
+// the object panel, in the side sheet or the bottom sheet: a header with the close button, then the panel of the object's kind
+@Component({
+  selector: 'app-panel',
+  imports: [MatButtonModule, MatIconModule, BedPanel],
+  template: `
+    @if (game.panelTarget(); as target) {
+      <header>
+        <div class="title">
+          <h2>{{ name() }}</h2>
+          <span>{{ place() }}</span>
+        </div>
+        <button mat-icon-button type="button" aria-label="Close (Esc)" title="Close (Esc)" (click)="game.panelTarget.set(null)"><mat-icon>close</mat-icon></button>
+      </header>
+      @switch (target.kind) {
+        @case ('bed') {
+          <app-bed-panel [bedId]="target.id" />
+        }
+      }
+    }
+  `,
+  styles: `
+    :host { display: block; }
+    header { display: flex; align-items: center; gap: 8px; padding: 8px 8px 0 16px; }
+    .title { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    h2 { margin: 0; font: var(--mat-sys-title-large); overflow-wrap: anywhere; }
+    .title span { font: var(--mat-sys-body-small); color: var(--mat-sys-on-surface-variant); }
+  `,
+})
+export class Panel {
+  protected readonly game = inject(Game)
+  protected readonly name = computed(() => { const target = this.game.panelTarget(); return IS_SET(target) ? GET_TARGET_NAME({ state: this.game.state(), target }) : '' })
+  protected readonly place = computed(() => PLACE_BY_KIND[this.game.panelTarget()?.kind ?? ''] ?? '')
+
+  constructor () {
+    const data = inject<PanelSheetData | null>(MAT_BOTTOM_SHEET_DATA, { optional: true })
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement
+    if (IS_SET(data)) {
+      // the sheet's container, with its safe-area padding, holds this panel
+      const observer = new ResizeObserver(() => { data.onHeight((host.closest('mat-bottom-sheet-container') ?? host).getBoundingClientRect().height) })
+      observer.observe(host)
+      inject(DestroyRef).onDestroy(() => {
+        observer.disconnect()
+        data.onHeight(0)
+      })
+    }
+  }
+}

@@ -1,5 +1,5 @@
 import { IS_SET } from 'cme-utils'
-import { Box3, BoxGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Vector3 } from 'three'
+import { Box3, BoxGeometry, ConeGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Vector3 } from 'three'
 import type { PanelTarget } from './game.service'
 
 // the Plot (spec #19, Plot layout), from buildRoadside() on the prototype/plot-layout branch: x east, z south, the road along the south edge
@@ -15,6 +15,14 @@ export interface Plot {
   start: Vector3
   // what the cutaway works on while the PC is inside: the house's footprint up to the wall tops, its roof, and its walls
   house: { box: Box3, roof: Mesh, wallList: Wall[] }
+  // every clickable object with its box, for reach and facing
+  thingList: Thing[]
+  // the plant on each Bed, by Bed id, which the scene shapes by growth stage: its tufts share one material
+  plantById: Map<string, { group: Group, material: MeshStandardMaterial }>
+}
+
+export interface Thing extends PanelTarget {
+  box: Box3
 }
 
 export interface Wall {
@@ -61,6 +69,8 @@ const SETUP_Z = -6.55
 const BED = { w: 1.2, h: 0.45, d: 2.4, color: 0x6b4a2b }
 const CHAIR = { w: 0.5, h: 0.45, d: 0.5, color: 0x8a5a2b }
 const TABLE = { w: 1, h: 0.9, d: 0.6 }
+// a plant is 6 tufts in two rows along its Bed
+const TUFT_OFFSET_LIST = [-0.8, 0, 0.8].flatMap(z => [[-0.3, z], [0.3, z]])
 
 const COLOR = {
   ground: 0x7fae5a,
@@ -86,6 +96,8 @@ export function BUILD_PLOT (): Plot {
   const group = new Group()
   const navInputList: Mesh[] = []
   const colliderList: Mesh[] = []
+  const thingMeshList: Mesh[] = []
+  const plantById = new Map<string, { group: Group, material: MeshStandardMaterial }>()
 
   function addBox (_: Box): Mesh<BoxGeometry, MeshStandardMaterial> {
     const { w, h, d, x, z, color } = _
@@ -107,6 +119,7 @@ export function BUILD_PLOT (): Plot {
   function addThing (_: Box & PanelTarget & { bEmpty?: boolean }): void {
     const mesh = addSolid(_)
     mesh.userData = { kind: _.kind, id: _.id }
+    thingMeshList.push(mesh)
     if (_.bEmpty === true) {
       mesh.material.transparent = true
       mesh.material.opacity = EMPTY_SETUP_OPACITY
@@ -117,6 +130,7 @@ export function BUILD_PLOT (): Plot {
   function addOnWall (_: Omit<Box, 'z'> & PanelTarget & { wallZ: number }): Mesh {
     const mesh = addBox({ ..._, z: _.wallZ + WALL_T / 2 + _.d / 2 })
     mesh.userData = { kind: _.kind, id: _.id }
+    thingMeshList.push(mesh)
     return mesh
   }
 
@@ -212,8 +226,22 @@ export function BUILD_PLOT (): Plot {
   addBox({ w: 0.9, h: 0.01, d: 0.6, x: 5.3, z: 3.7, color: COLOR.mat })
 
   // the Garden: 6 Beds in one row, 3 m apart
+  // each Bed's plant: its tufts click as the Bed, and stay out of the navmesh and the camera's colliders
+  const tuftGeometry = new ConeGeometry(0.16, 0.5, 6).translate(0, 0.25, 0)
   for (const [index, x] of [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5].entries()) {
-    addThing({ kind: 'bed', id: `bed-${index + 1}`, ...BED, x, z: -12 })
+    const id = `bed-${index + 1}`
+    addThing({ kind: 'bed', id, ...BED, x, z: -12 })
+    const plant = new Group()
+    const material = new MeshStandardMaterial()
+    for (const [tuftX = 0, tuftZ = 0] of TUFT_OFFSET_LIST) {
+      const tuft = new Mesh(tuftGeometry, material)
+      tuft.position.set(tuftX, 0, tuftZ)
+      tuft.userData = { kind: 'bed', id }
+      plant.add(tuft)
+    }
+    plant.position.set(x, BED.h, -12)
+    group.add(plant)
+    plantById.set(id, { group: plant, material })
   }
 
   const wallList = houseWallList.map(mesh => {
@@ -222,5 +250,7 @@ export function BUILD_PLOT (): Plot {
   })
   const house = { box: new Box3(new Vector3(HOUSE.x0, 0, HOUSE.z0), new Vector3(HOUSE.x1, WALL_H, HOUSE.z1)), roof, wallList }
 
-  return { group, navInputList, colliderList, start: new Vector3(4, 0, 5), house }
+  const thingList = thingMeshList.map(mesh => ({ ...mesh.userData as PanelTarget, box: new Box3().setFromObject(mesh) }))
+
+  return { group, navInputList, colliderList, start: new Vector3(4, 0, 5), house, thingList, plantById }
 }

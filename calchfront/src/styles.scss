@@ -40,3 +40,26 @@ body {
   overscroll-behavior: none;
 }
 /* You can add global styles to this file, and also import other style files */
+
+// the object panels' bottom sheet on narrow screens: full width, up to 70% of the height (spec #19, HUD and panels)
+.panel-sheet {
+  width: 100vw;
+
+  .mat-bottom-sheet-container {
+    width: 100vw;
+    min-width: 0 !important;
+    max-width: 100vw !important;
+    max-height: 70dvh;
+    padding: 0 0 env(safe-area-inset-bottom);
+  }
+}
+
+// panels wrap long lines: Material's list items force one line with a high-specificity rule
+app-panel .mat-mdc-list-item.mdc-list-item {
+  height: auto;
+  padding-block: 8px;
+}
+
+app-panel .mat-mdc-list-item :is(.mdc-list-item__primary-text, .mdc-list-item__secondary-text) {
+  white-space: normal !important;
+}

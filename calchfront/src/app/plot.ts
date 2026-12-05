@@ -173,7 +173,8 @@ export function BUILD_PLOT (): Plot {
 
   // the hedge, with the gate Patients come in by, and the road past it
   addWallRectangle({ ...PLOT, northGapList: [], southGapList: [{ at: -4, w: GATE_W }], h: HEDGE_H, color: COLOR.hedge })
-  addBox({ w: 26, h: 0.02, d: 4, x: 0, z: 18.5, color: COLOR.road })
+  // lower than the path's 0.02, so the path's end lies on it instead of flickering in the same plane
+  addBox({ w: 26, h: 0.01, d: 4, x: 0, z: 18.5, color: COLOR.road })
   addPath([{ x: -4, z: 16 }, { x: -4, z: 3 }])
   addPath([{ x: -4, z: 6 }, { x: 4, z: 6 }, { x: 4, z: 3 }])
 

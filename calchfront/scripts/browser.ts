@@ -357,7 +357,7 @@ async function MAIN (): Promise<void> {
   if (!IS_SET(scenarioPath)) {
     throw new Error('usage: node scripts/browser.ts <scenario.ts> [--url <a running app>] [--out <screenshot folder>]')
   }
-  const outDir = resolve(values.out ?? join(tmpdir(), 'calch-browser'))
+  const outDir = resolve(values.out ?? join(CALCHFRONT_DIR, '..', '.scratch', 'tmp', 'calch-browser'))
   mkdirSync(outDir, { recursive: true })
   const childList: ChildProcess[] = []
   const profileDir = mkdtempSync(join(tmpdir(), 'calch-chrome-'))

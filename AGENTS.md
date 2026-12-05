@@ -4,6 +4,8 @@
 
 Write project knowledge into the repo (`AGENTS.md`, `GLOSSARY.md`, `docs/`) or the issue tracker, and commit it: the project is worked on from several computers. Agent-local memory holds only facts about one machine.
 
+Temp work (scratch scripts, scenarios, screenshots, logs) goes in `.scratch/tmp/` at the root, which git and lint ignore; create it when missing.
+
 ## Devices
 
 From a 4K fullscreen desktop (keyboard and mouse, including WASD / ZQSD / arrow-key movement) through laptop and tablet to a touch-screen smartphone. Every UI, camera, input and performance choice works at both ends.

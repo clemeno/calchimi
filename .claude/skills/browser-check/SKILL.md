@@ -9,16 +9,16 @@ description: Check calchfront in headless Chrome by script, with clicks, keys, t
 
 ## Steps
 
-1. Write a scenario in `%TEMP%\calch-check\<ticket>.ts`. Its default export receives a `BrowserPage`. The interface at the top of `browser.ts` lists every helper. After each action, `console.log` the state it changed, next to the value you expect.
-2. From `calchfront`, run `node scripts/browser.ts "$TEMP/calch-check/<ticket>.ts"` in the foreground and let it end. Add `--url <url>` to use a server that is already running: it is left alone.
-3. Read the output and the screenshots, which go to `%TEMP%\calch-browser\` unless `--out` says otherwise. Exit code 1 means the scenario threw. `PAGE` lines are the page's exceptions, console errors and warnings, and failed loads.
+1. Write a scenario in `.scratch/tmp/calch-check/<ticket>.ts`. Its default export receives a `BrowserPage`. The interface at the top of `browser.ts` lists every helper. After each action, `console.log` the state it changed, next to the value you expect.
+2. From `calchfront`, run `node scripts/browser.ts ../.scratch/tmp/calch-check/<ticket>.ts` in the foreground and let it end. Add `--url <url>` to use a server that is already running: it is left alone.
+3. Read the output and the screenshots, which go to `.scratch/tmp/calch-browser/` unless `--out` says otherwise. Exit code 1 means the scenario threw. `PAGE` lines are the page's exceptions, console errors and warnings, and failed loads.
 4. You are done when every criterion the ticket checks by hand has a state line or a screenshot showing it, on the desktop and on a phone, upright and sideways.
 
 ## Scenario
 
 ```ts
-// type only: Node erases it, so <repo> (this clone's absolute path) only has to resolve for the editor
-import type { BrowserPage } from '<repo>/calchfront/scripts/browser.ts'
+// type only: Node erases it, so the path only has to resolve for the editor
+import type { BrowserPage } from '../../../calchfront/scripts/browser.ts'
 
 export default async function (page: BrowserPage): Promise<void> {
   await page.waitFor({ expression: `${page.scene}.nav && ${page.scene}.animation`, timeoutMs: 60_000 })

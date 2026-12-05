@@ -6,22 +6,24 @@ import { IS_SET } from 'cme-utils'
 import { BedPanel } from './bed-panel'
 import type { GameState } from './game/game-state'
 import { PLANT_BY_ID } from './game/plant'
+import { SETUP_BY_ID } from './game/process'
 import type { PanelTarget } from './game.service'
 import { Game } from './game.service'
+import { SetupPanel } from './setup-panel'
 
 // what the app hands the panel in a bottom sheet: the sheet's height, for the scene to frame the PC above it
 export interface PanelSheetData {
   onHeight: (v: number) => void
 }
 
-const PLACE_BY_KIND: Partial<Record<string, string>> = { bed: 'Garden' }
+const PLACE_BY_KIND: Partial<Record<string, string>> = { bed: 'Garden', setup: 'Laboratory' }
 
 /**
  * The name of an object with a panel, as its panel and the prompt show it.
  * @param _ - The state and the object
  * @param _.state - The current state
  * @param _.target - The object's kind and id
- * @returns For example 'Peppermint bed' or 'Empty bed'
+ * @returns For example 'Peppermint bed', 'Empty bed' or 'Drying rack'
  * @example
  * ```typescript
  * GET_TARGET_NAME({ state: NEW_GAME(), target: { kind: 'bed', id: 'bed-1' } }) // returns 'Peppermint bed'
@@ -31,13 +33,15 @@ export function GET_TARGET_NAME (_: { state: GameState, target: PanelTarget }): 
   const plant = PLANT_BY_ID[_.state.bedList.find(bed => bed.id === _.target.id)?.plant?.plantId ?? '']
   const bedName = IS_SET(plant) ? `${plant.name} bed` : 'Empty bed'
 
-  return _.target.kind === 'bed' ? bedName : _.target.id
+  const setupName = SETUP_BY_ID[_.target.id]?.name
+
+  return _.target.kind === 'bed' ? bedName : setupName ?? _.target.id
 }
 
 // the object panel, in the side sheet or the bottom sheet: a header with the close button, then the panel of the object's kind
 @Component({
   selector: 'app-panel',
-  imports: [MatButtonModule, MatIconModule, BedPanel],
+  imports: [MatButtonModule, MatIconModule, BedPanel, SetupPanel],
   template: `
     @if (game.panelTarget(); as target) {
       <header>
@@ -50,6 +54,9 @@ export function GET_TARGET_NAME (_: { state: GameState, target: PanelTarget }): 
       @switch (target.kind) {
         @case ('bed') {
           <app-bed-panel [bedId]="target.id" />
+        }
+        @case ('setup') {
+          <app-setup-panel [setupId]="target.id" />
         }
       }
     }

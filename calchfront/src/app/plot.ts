@@ -19,6 +19,8 @@ export interface Plot {
   thingList: Thing[]
   // the plant on each Bed, by Bed id, which the scene shapes by growth stage: its tufts share one material
   plantById: Map<string, { group: Group, material: MeshStandardMaterial }>
+  // each Setup's material, by Setup id, which the scene lights while the Setup is busy
+  setupMaterialById: Map<string, MeshStandardMaterial>
 }
 
 export interface Thing extends PanelTarget {
@@ -98,6 +100,7 @@ export function BUILD_PLOT (): Plot {
   const colliderList: Mesh[] = []
   const thingMeshList: Mesh[] = []
   const plantById = new Map<string, { group: Group, material: MeshStandardMaterial }>()
+  const setupMaterialById = new Map<string, MeshStandardMaterial>()
 
   function addBox (_: Box): Mesh<BoxGeometry, MeshStandardMaterial> {
     const { w, h, d, x, z, color } = _
@@ -120,6 +123,9 @@ export function BUILD_PLOT (): Plot {
     const mesh = addSolid(_)
     mesh.userData = { kind: _.kind, id: _.id }
     thingMeshList.push(mesh)
+    if (_.kind === 'setup') {
+      setupMaterialById.set(_.id, mesh.material)
+    }
     if (_.bEmpty === true) {
       mesh.material.transparent = true
       mesh.material.opacity = EMPTY_SETUP_OPACITY
@@ -252,5 +258,5 @@ export function BUILD_PLOT (): Plot {
 
   const thingList = thingMeshList.map(mesh => ({ ...mesh.userData as PanelTarget, box: new Box3().setFromObject(mesh) }))
 
-  return { group, navInputList, colliderList, start: new Vector3(4, 0, 5), house, thingList, plantById }
+  return { group, navInputList, colliderList, start: new Vector3(4, 0, 5), house, thingList, plantById, setupMaterialById }
 }

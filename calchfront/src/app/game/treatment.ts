@@ -1,0 +1,140 @@
+// the 13 Remedies and the 4 Techniques (spec #19, Remedies, Techniques and Cautions), as typed constants by stable id
+
+export interface Remedy {
+  id: string
+  name: string
+  // the last step of its chain: this Process on this plant's Resource (RECIPE_LIST)
+  plantId: string
+  processId: string
+  // "Traditionally used for…": the Ailments of each way it is taken
+  useList: Array<{ how: string, ailmentIdList: string[] }>
+  // given against a Caution, the Remedy is wrong: the youngest age it suits, and the traits it must avoid
+  caution: { minAge: number, bPregnancy: boolean, bDaisyAllergy: boolean }
+}
+
+export interface Technique {
+  id: string
+  name: string
+}
+
+const REMEDY_LIST: Remedy[] = [
+  {
+    id: 'peppermint-infusion',
+    name: 'Peppermint infusion',
+    plantId: 'peppermint',
+    processId: 'infusion',
+    useList: [{ how: 'drunk', ailmentIdList: ['indigestion'] }],
+    caution: { minAge: 4, bPregnancy: false, bDaisyAllergy: false },
+  },
+  {
+    id: 'peppermint-oil',
+    name: 'Peppermint oil',
+    plantId: 'peppermint',
+    processId: 'steam-distillation',
+    useList: [{ how: 'rubbed on', ailmentIdList: ['tension-headache', 'aching-muscles'] }, { how: 'steam inhalation', ailmentIdList: ['common-cold'] }],
+    caution: { minAge: 18, bPregnancy: false, bDaisyAllergy: false },
+  },
+  {
+    id: 'chamomile-infusion',
+    name: 'Chamomile infusion',
+    plantId: 'chamomile',
+    processId: 'infusion',
+    useList: [
+      { how: 'drunk', ailmentIdList: ['indigestion'] },
+      { how: 'steam inhalation', ailmentIdList: ['common-cold'] },
+      { how: 'rinse', ailmentIdList: ['sore-throat'] },
+      { how: 'compress', ailmentIdList: ['sunburn', 'minor-cuts-and-grazes'] },
+    ],
+    caution: { minAge: 12, bPregnancy: false, bDaisyAllergy: true },
+  },
+  {
+    id: 'lemon-balm-infusion',
+    name: 'Lemon balm infusion',
+    plantId: 'lemon-balm',
+    processId: 'infusion',
+    useList: [{ how: 'drunk', ailmentIdList: ['mild-stress', 'trouble-sleeping', 'indigestion'] }],
+    caution: { minAge: 12, bPregnancy: false, bDaisyAllergy: false },
+  },
+  {
+    id: 'lavender-infusion',
+    name: 'Lavender infusion',
+    plantId: 'lavender',
+    processId: 'infusion',
+    useList: [{ how: 'drunk', ailmentIdList: ['mild-stress', 'trouble-sleeping'] }],
+    caution: { minAge: 12, bPregnancy: false, bDaisyAllergy: false },
+  },
+  {
+    id: 'thyme-infusion',
+    name: 'Thyme infusion',
+    plantId: 'thyme',
+    processId: 'infusion',
+    useList: [{ how: 'drunk', ailmentIdList: ['chesty-cough'] }],
+    caution: { minAge: 12, bPregnancy: false, bDaisyAllergy: false },
+  },
+  {
+    id: 'sage-infusion',
+    name: 'Sage infusion',
+    plantId: 'sage',
+    processId: 'infusion',
+    useList: [{ how: 'drunk', ailmentIdList: ['indigestion'] }, { how: 'gargle', ailmentIdList: ['sore-throat'] }, { how: 'compress', ailmentIdList: ['sunburn'] }],
+    caution: { minAge: 18, bPregnancy: true, bDaisyAllergy: false },
+  },
+  {
+    id: 'calendula-infusion',
+    name: 'Calendula infusion',
+    plantId: 'calendula',
+    processId: 'infusion',
+    useList: [{ how: 'compress', ailmentIdList: ['sunburn', 'minor-cuts-and-grazes'] }],
+    caution: { minAge: 6, bPregnancy: false, bDaisyAllergy: true },
+  },
+  {
+    id: 'fennel-infusion',
+    name: 'Fennel infusion',
+    plantId: 'fennel',
+    processId: 'infusion',
+    useList: [{ how: 'drunk', ailmentIdList: ['indigestion', 'chesty-cough'] }],
+    caution: { minAge: 4, bPregnancy: true, bDaisyAllergy: false },
+  },
+  {
+    id: 'valerian-infusion',
+    name: 'Valerian infusion',
+    plantId: 'valerian',
+    processId: 'infusion',
+    useList: [{ how: 'drunk', ailmentIdList: ['mild-stress', 'trouble-sleeping'] }],
+    caution: { minAge: 12, bPregnancy: true, bDaisyAllergy: false },
+  },
+  {
+    id: 'marshmallow-macerate',
+    name: 'Marshmallow macerate',
+    plantId: 'marshmallow',
+    processId: 'cold-maceration',
+    useList: [{ how: 'held in the mouth', ailmentIdList: ['dry-cough'] }],
+    caution: { minAge: 3, bPregnancy: false, bDaisyAllergy: false },
+  },
+  {
+    id: 'elderflower-infusion',
+    name: 'Elderflower infusion',
+    plantId: 'elder',
+    processId: 'infusion',
+    useList: [{ how: 'drunk', ailmentIdList: ['common-cold'] }],
+    caution: { minAge: 12, bPregnancy: false, bDaisyAllergy: false },
+  },
+  {
+    id: 'rosemary-infusion',
+    name: 'Rosemary infusion',
+    plantId: 'rosemary',
+    processId: 'infusion',
+    useList: [{ how: 'drunk', ailmentIdList: ['indigestion'] }, { how: 'bath', ailmentIdList: ['aching-muscles'] }],
+    caution: { minAge: 12, bPregnancy: true, bDaisyAllergy: false },
+  },
+]
+
+export const REMEDY_BY_ID: Readonly<Partial<Record<string, Remedy>>> = Object.fromEntries(REMEDY_LIST.map(v => [v.id, v]))
+
+// what each Technique can help with comes with the Psychology Treatments (#34)
+export const TECHNIQUE_BY_ID: Readonly<Partial<Record<string, Technique>>> = Object.fromEntries([
+  { id: 'breathing-exercise', name: 'Breathing exercise' },
+  { id: 'breaking-tasks-into-chunks', name: 'Breaking tasks into chunks' },
+  { id: 'worry-time', name: 'Worry time' },
+  { id: 'sleep-routine', name: 'Sleep routine' },
+].map(v => [v.id, v]))

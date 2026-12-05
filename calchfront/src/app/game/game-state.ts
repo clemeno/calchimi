@@ -1,4 +1,5 @@
 import { GET_RANDOM_INT_BETWEEN, IS_SET } from 'cme-utils'
+import type { Speciality } from './knowledge'
 import { PLANT_BY_ID } from './plant'
 
 // a fixed patch in the Garden, `bed-1` to `bed-6` like its mesh; plant is null while it is empty
@@ -14,6 +15,20 @@ export interface BedPlant {
   harvestedAt: number | null
 }
 
+// a Setup at its spot in the Laboratory, `drying-rack` like its mesh; batch is null while it is free
+export interface InstalledSetup {
+  id: string
+  batch: Batch | null
+}
+
+// one run of a Process: its output lands in Stock at endsAt, game milliseconds
+export interface Batch {
+  processId: string
+  outputId: string
+  quantity: number
+  endsAt: number
+}
+
 // everything the game keeps, and nothing else: one plain JSON-serializable object (ADR 0002)
 export interface GameState {
   // game milliseconds since the Unix epoch, read in UTC (ADR 0003)
@@ -22,6 +37,8 @@ export interface GameState {
   seed: number
   coins: number
   bedList: Bed[]
+  setupList: InstalledSetup[]
+  knowledge: Record<Speciality, number>
   // counts by Resource, Remedy, Seed or Setup id; an id at 0 may be missing
   stock: Record<string, number>
   // the Smartphone's background, one of BACKGROUND_LIST's ids
@@ -33,6 +50,7 @@ const START_COINS = 30
 const BED_COUNT = 6
 // Beds 1 to 3, ready to harvest at the start
 const START_PLANT_ID_LIST = ['peppermint', 'chamomile', 'lemon-balm']
+const START_SETUP_ID_LIST = ['drying-rack', 'teapot']
 
 /**
  * The starting state of a new game, with a fresh random seed.
@@ -48,5 +66,14 @@ export function NEW_GAME (): GameState {
     return { id: `bed-${index + 1}`, plant: IS_SET(plant) ? { plantId: plant.id, plantedAt: START_NOW - plant.firstHarvestMs, harvestedAt: null } : null }
   })
 
-  return { now: START_NOW, seed: GET_RANDOM_INT_BETWEEN({ a: 0, b: 2 ** 32 - 1 }), coins: START_COINS, bedList, stock: {}, backgroundId: 'night' }
+  return {
+    now: START_NOW,
+    seed: GET_RANDOM_INT_BETWEEN({ a: 0, b: 2 ** 32 - 1 }),
+    coins: START_COINS,
+    bedList,
+    setupList: START_SETUP_ID_LIST.map(id => ({ id, batch: null })),
+    knowledge: { alchemy: 0, pharmacy: 0, medicine: 0, psychology: 0 },
+    stock: {},
+    backgroundId: 'night',
+  }
 }

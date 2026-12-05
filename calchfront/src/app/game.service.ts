@@ -17,7 +17,7 @@ export interface PanelTarget {
 }
 
 // the kinds of object with a panel; a click or F opens only these
-export const PANEL_KIND_LIST = ['bed']
+export const PANEL_KIND_LIST = ['bed', 'setup']
 
 // where the Smartphone is: at the belt, or held on one of its screens (spec #19, Smartphone behavior)
 export type PhoneScreen = 'holstered' | 'locked' | 'home' | 'stock' | 'settings'

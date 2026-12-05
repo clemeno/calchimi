@@ -6,6 +6,7 @@ import { MatIconModule } from '@angular/material/icon'
 import { IS_SET } from 'cme-utils'
 import { BACKGROUND_LIST, SET_BACKGROUND } from './game/background'
 import { RESOURCE_BY_ID } from './game/plant'
+import { REMEDY_BY_ID } from './game/treatment'
 import type { PhoneScreen } from './game.service'
 import { Game } from './game.service'
 
@@ -18,7 +19,7 @@ const APP_LIST: Array<{ screen: PhoneScreen, name: string, icon: string }> = [
   { screen: 'settings', name: 'Settings', icon: 'settings' },
 ]
 // the Stock app's groups, in order: Remedies, Seeds and Setups join with their tickets
-const STOCK_KIND_LIST = [{ name: 'Resources', byId: RESOURCE_BY_ID }]
+const STOCK_KIND_LIST = [{ name: 'Remedies', byId: REMEDY_BY_ID }, { name: 'Resources', byId: RESOURCE_BY_ID }]
 // everything in the phone that takes the focus is a button
 const FOCUSABLE_SELECTOR = 'button:not([disabled])'
 

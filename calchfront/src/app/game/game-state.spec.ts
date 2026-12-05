@@ -25,4 +25,13 @@ describe('NEW_GAME', () => {
       ['bed-6', null],
     ])
   })
+
+  it('installs the Drying rack and the Teapot, free, with every Knowledge at 0', () => {
+    const { setupList, knowledge } = NEW_GAME()
+
+    expect({ setupList, knowledge }).toEqual({
+      setupList: [{ id: 'drying-rack', batch: null }, { id: 'teapot', batch: null }],
+      knowledge: { alchemy: 0, pharmacy: 0, medicine: 0, psychology: 0 },
+    })
+  })
 })

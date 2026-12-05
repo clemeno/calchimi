@@ -87,6 +87,9 @@ const STAGE_LOOK: Record<GrowthStage, { height: number, color: number }> = {
   ready: { height: 1, color: 0x2e7d32 },
 }
 
+// a busy Setup glows warm, its intensity pulsing between min and max once a real second
+const BUSY_GLOW = { color: 0xffa040, min: 0.15, max: 0.5, periodMs: 1000 }
+
 function WRAP_ANGLE (v: number): number {
   return Math.atan2(Math.sin(v), Math.cos(v))
 }
@@ -488,6 +491,7 @@ export class SceneView {
       this.reach = null
     }
     this.stepPlants()
+    this.stepSetups()
     // the camera follows without lag; its own smoothing only eases orbit and zoom
     controls.moveTo(pc.position.x, pc.position.y + TARGET_HEIGHT, pc.position.z, false)
     this.stepCutaway()
@@ -535,6 +539,16 @@ export class SceneView {
           plant.material.color.setHex(STAGE_LOOK[stage].color)
         }
       }
+    }
+  }
+
+  // a busy Setup shows from a distance (spec #19, Laboratory)
+  private stepSetups (): void {
+    const { setupList } = this.game.state()
+    const wave = (1 + Math.sin(performance.now() / BUSY_GLOW.periodMs * 2 * Math.PI)) / 2
+    for (const [id, material] of this.plot.setupMaterialById) {
+      const bBusy = IS_SET(setupList.find(setup => setup.id === id)?.batch)
+      material.emissive.setHex(BUSY_GLOW.color).multiplyScalar(bBusy ? BUSY_GLOW.min + (BUSY_GLOW.max - BUSY_GLOW.min) * wave : 0)
     }
   }
 

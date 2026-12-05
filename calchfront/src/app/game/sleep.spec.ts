@@ -36,6 +36,43 @@ describe('SLEEP', () => {
     expect(inputList.map(input => [SLEEP_BLOCKER(input), SLEEP(input) === state])).toEqual([['', false], ['Pick a time after now', true], ['Up to 24 h ahead', true]])
   })
 
+  it('is blocked while a Patient waits, with the reason, changing nothing', () => {
+    const state = DEEP_FREEZE<GameState>({ ...NEW_GAME(), waitingPatientIdList: ['patient-1'] })
+    const input = { state, now: state.now, until: state.now + HOUR_MS }
+
+    expect([SLEEP_BLOCKER(input), SLEEP(input) === state]).toEqual(['A Patient is waiting', true])
+  })
+
+  it('ends early when a Patient arrives, who then waits; the later Appointments stay to come', () => {
+    const start = NEW_GAME()
+    const state = DEEP_FREEZE<GameState>({
+      ...start,
+      appointmentList: [{ patientId: 'patient-1', at: start.now + 5 * HOUR_MS, bArrived: false }, { patientId: 'patient-2', at: start.now + 3 * HOUR_MS, bArrived: false }],
+    })
+    const { now, waitingPatientIdList, appointmentList } = SLEEP({ state, now: state.now, until: state.now + 8 * HOUR_MS })
+
+    expect({ now, waitingPatientIdList, bArrivedList: appointmentList.map(appointment => appointment.bArrived) }).toEqual({
+      now: start.now + 3 * HOUR_MS,
+      waitingPatientIdList: ['patient-2'],
+      bArrivedList: [false, true],
+    })
+  })
+
+  it('ends early for a Patient booked during the Sleep: a request at 09:00 books 11:00', () => {
+    const start = NEW_GAME()
+    const allDay = Array.from(Array(24).keys())
+    const state = DEEP_FREEZE<GameState>({
+      ...start,
+      seed: 1,
+      bOpenToPublic: true,
+      nextRequestAt: start.now + HOUR_MS,
+      openingHours: { mon: allDay, tue: allDay, wed: allDay, thu: allDay, fri: allDay, sat: allDay, sun: allDay },
+    })
+    const { now, waitingPatientIdList } = SLEEP({ state, now: state.now, until: state.now + 24 * HOUR_MS })
+
+    expect({ now: new Date(now).toISOString().slice(0, 16), waitingPatientIdList }).toEqual({ now: '2027-01-01T11:00', waitingPatientIdList: ['patient-1'] })
+  })
+
   it('does not wake for a Parcel: it ends at the chosen time, with the Parcel at the door', () => {
     const state = DEEP_FREEZE({ ...NEW_GAME(), orderList: [{ contents: { peppermint: 1 }, arrivesAt: NEW_GAME().now + 2 * HOUR_MS }] })
     const { now, orderList, parcelList } = SLEEP({ state, now: state.now, until: state.now + 6 * HOUR_MS })
@@ -51,15 +88,16 @@ describe('GET_NEXT_EVENT_AT', () => {
   // Chamomile is ready 10 h after planting
   const sownBedList = start.bedList.map(bed => bed.id === 'bed-4' ? { ...bed, plant: { plantId: 'chamomile', plantedAt: start.now, harvestedAt: null } } : bed)
 
-  it('finds a Batch finishing, a plant becoming ready or a Parcel arriving, and nothing when the plants are ready and nothing is on its way', () => {
+  it('finds a Batch finishing, a plant becoming ready, a Parcel arriving or a Patient arriving, and nothing when the plants are ready and nothing is on its way', () => {
     const stateList = [
       { ...start, orderList: [order] },
       { ...start, setupList: [{ id: 'drying-rack', batch }] },
       { ...start, bedList: sownBedList },
+      { ...start, appointmentList: [{ patientId: 'patient-1', at: start.now - HOUR_MS, bArrived: true }, { patientId: 'patient-2', at: start.now + 4 * HOUR_MS, bArrived: false }] },
       start,
     ].map(state => DEEP_FREEZE<GameState>(state))
 
-    expect(stateList.map(state => GET_NEXT_EVENT_AT({ state, now: start.now }))).toEqual([start.now + 2 * HOUR_MS, start.now + 3 * HOUR_MS, start.now + 10 * HOUR_MS, null])
+    expect(stateList.map(state => GET_NEXT_EVENT_AT({ state, now: start.now }))).toEqual([start.now + 2 * HOUR_MS, start.now + 3 * HOUR_MS, start.now + 10 * HOUR_MS, start.now + 4 * HOUR_MS, null])
   })
 
   it('lets Sleep wake at the first event, with only that one applied', () => {

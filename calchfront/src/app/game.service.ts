@@ -20,7 +20,7 @@ export interface PanelTarget {
 }
 
 // the kinds a click, F or Enter opens: each has a panel, except the wall calendar, which brings out the Smartphone on the Agenda
-export const PANEL_KIND_LIST = ['bed', 'setup', 'parcel', 'couch', 'calendar']
+export const PANEL_KIND_LIST = ['bed', 'setup', 'parcel', 'couch', 'calendar', 'patient']
 
 // where the Smartphone is: at the belt, or held on one of its screens (spec #19, Smartphone behavior)
 export type PhoneScreen = 'holstered' | 'locked' | 'home' | 'stock' | 'shop' | 'agenda' | 'settings'

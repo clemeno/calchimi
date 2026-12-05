@@ -10,6 +10,15 @@ const DAY_HOUR_COUNT = 24
 // how far ahead Sleep can go
 const MAX_SLEEP_MS = DAY_HOUR_COUNT * HOUR_MS
 
+// sleeps from `now` to `until` a booking request at a time: a request on the way may book an hour before `until`, and the first arrival ends the Sleep
+function SLEEP_REQUEST_BY_REQUEST (_: { state: GameState, now: number, until: number }): GameState {
+  const { state } = _
+  const wakeAt = Math.min(_.until, ...state.appointmentList.flatMap(appointment => !appointment.bArrived && appointment.at > _.now ? [appointment.at] : []))
+  const requestAt = state.nextRequestAt ?? wakeAt
+
+  return requestAt < wakeAt ? SLEEP_REQUEST_BY_REQUEST({ ..._, state: ADVANCE({ state, now: requestAt }), until: wakeAt }) : { ...ADVANCE({ state, now: wakeAt }), now: wakeAt }
+}
+
 /**
  * Why the PC can't Sleep until that time.
  * @param _ - The same input as SLEEP
@@ -19,31 +28,34 @@ const MAX_SLEEP_MS = DAY_HOUR_COUNT * HOUR_MS
  * @returns The reason shown to the player, or '' when SLEEP can go ahead
  * @example
  * ```typescript
- * SLEEP_BLOCKER({ state, now, until: now + 25 * 3_600_000 }) // returns 'Up to 24 h ahead'
+ * SLEEP_BLOCKER({ state, now, until: now + 25 * 3_600_000 }) // returns 'Up to 24 h ahead', or 'A Patient is waiting' while one waits
  * ```
  */
 export function SLEEP_BLOCKER (_: { state: GameState, now: number, until: number }): string {
-  return _.until <= _.now ? 'Pick a time after now' : _.until > _.now + MAX_SLEEP_MS ? 'Up to 24 h ahead' : ''
+  return _.state.waitingPatientIdList.length > 0
+    ? 'A Patient is waiting'
+    : _.until <= _.now ? 'Pick a time after now' : _.until > _.now + MAX_SLEEP_MS ? 'Up to 24 h ahead' : ''
 }
 
 /**
- * Sleeps until a time: `now` jumps there, and one ADVANCE applies everything due on the way, in time order. A Parcel doesn't wake the PC.
+ * Sleeps until a time: `now` jumps there, and ADVANCE applies everything due on the way, in time order. A Parcel doesn't wake the PC;
+ * a Patient arriving does, even one booked during the Sleep: it ends at their arrival, and they wait.
  * @param _ - The state, the time and when to wake
  * @param _.state - The current state, never mutated
  * @param _.now - The game time, in game milliseconds
  * @param _.until - The game time to wake at
- * @returns A new state with `now` at `until`, or the same state when SLEEP_BLOCKER gives a reason
+ * @returns A new state with `now` at `until` or the first arrival, or the same state when SLEEP_BLOCKER gives a reason
  * @example
  * ```typescript
  * SLEEP({ state, now, until: now + 3_600_000 }).now // returns now + 3_600_000
  * ```
  */
 export function SLEEP (_: { state: GameState, now: number, until: number }): GameState {
-  return SLEEP_BLOCKER(_) === '' ? { ...ADVANCE({ state: _.state, now: _.until }), now: _.until } : _.state
+  return SLEEP_BLOCKER(_) === '' ? SLEEP_REQUEST_BY_REQUEST(_) : _.state
 }
 
 /**
- * When the next event happens: a Batch finishing, a plant becoming ready or an Order arriving as a Parcel.
+ * When the next event happens: a Batch finishing, a plant becoming ready, an Order arriving as a Parcel or a Patient arriving for their Appointment.
  * @param _ - The state and the time
  * @param _.state - The current state
  * @param _.now - The game time, in game milliseconds
@@ -58,6 +70,7 @@ export function GET_NEXT_EVENT_AT (_: { state: GameState, now: number }): number
     ..._.state.setupList.flatMap(setup => IS_SET(setup.batch) ? [setup.batch.endsAt] : []),
     ..._.state.bedList.map(bed => _.now + (GET_BED_GROWTH({ state: _.state, now: _.now, bedId: bed.id })?.readyInMs ?? 0)),
     ..._.state.orderList.map(order => order.arrivesAt),
+    ..._.state.appointmentList.map(appointment => appointment.at),
   ].filter(time => time > _.now)
 
   return timeList.length > 0 ? Math.min(...timeList) : null

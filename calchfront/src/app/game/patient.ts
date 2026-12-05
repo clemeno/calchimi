@@ -1,7 +1,7 @@
 import type { getRandomValuesFnType } from 'cme-utils'
 import { GET_RANDOM_INT_BETWEEN, IS_SET } from 'cme-utils'
 import { AILMENT_BY_ID } from './ailment'
-import type { GameState, Patient, Sex } from './game-state'
+import type { GameState, Patient, PatientModelId, Sex } from './game-state'
 import { GET_LOCK_REASON } from './knowledge'
 import { RECIPE_LIST } from './process'
 import { REMEDY_BY_ID, TECHNIQUE_BY_ID } from './treatment'
@@ -10,6 +10,8 @@ import { REMEDY_BY_ID, TECHNIQUE_BY_ID } from './treatment'
 
 // the traits Cautions read
 type PatientTraits = Pick<Patient, 'age' | 'bPregnant' | 'bDaisyAllergy'>
+
+const PATIENT_MODEL_ID_LIST: PatientModelId[] = ['barbarian', 'knight', 'rogue', 'rogue-hooded']
 
 const FIRST_NAME_LIST_BY_SEX: Record<Sex, string[]> = {
   female: ['Ada', 'Alice', 'Chloé', 'Elena', 'Grace', 'Inès', 'Lena', 'Nora', 'Priya', 'Rosa', 'Una', 'Yasmin'],
@@ -68,8 +70,8 @@ function GET_ALLOWED_AILMENT_ID_LIST (_: { state: GameState, patient: PatientTra
 
 /**
  * Draws a new Patient: a sex (never shown) picking the first name, an age from 6 to 80 with even odds, a daisy-family allergy 1 time in 10,
- * pregnancy for 1 woman in 5 aged 18–45, a model tint, and an Ailment among those the PC can name and treat right given these traits,
- * each weighted by its Speciality's Reputation + 10.
+ * pregnancy for 1 woman in 5 aged 18–45, a tint, an Ailment among those the PC can name and treat right given these traits,
+ * each weighted by its Speciality's Reputation + 10, and one of the 4 Patient models.
  * @param _ - The state, the new Patient's id and the generator to draw with
  * @param _.state - The current state: Knowledge for what is allowed, Reputation for the weights
  * @param _.id - The new Patient's id
@@ -94,6 +96,9 @@ export function GENERATE_PATIENT (_: { state: GameState, id: string, getRandomVa
     const ailment = AILMENT_BY_ID[ailmentId]
     return IS_SET(ailment) ? Array<string>(state.reputation[ailment.speciality] + BASE_AILMENT_WEIGHT).fill(ailmentId) : []
   })
+  const ailmentId = ticketList[GET_RANDOM_INT_BETWEEN({ a: 0, b: ticketList.length - 1, getRandomValues })]
+  // drawn last, so each seed still gives the Patient it gave before models came
+  const modelId = PATIENT_MODEL_ID_LIST[GET_RANDOM_INT_BETWEEN({ a: 0, b: PATIENT_MODEL_ID_LIST.length - 1, getRandomValues })]
 
-  return { id: _.id, sex, firstName, age, bPregnant, bDaisyAllergy, tintHue, ailmentId: ticketList[GET_RANDOM_INT_BETWEEN({ a: 0, b: ticketList.length - 1, getRandomValues })] }
+  return { id: _.id, sex, firstName, age, bPregnant, bDaisyAllergy, modelId, tintHue, ailmentId }
 }

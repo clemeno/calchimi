@@ -30,7 +30,7 @@ describe('ADVANCE: booking requests', () => {
   })
 
   it('skips the hours already booked and the closed ones, one Appointment per hour', () => {
-    const appointmentList = [{ patientId: 'patient-1', at: START + 2 * HOUR_MS }, { patientId: 'patient-2', at: START + 3 * HOUR_MS }]
+    const appointmentList = [{ patientId: 'patient-1', at: START + 2 * HOUR_MS, bArrived: false }, { patientId: 'patient-2', at: START + 3 * HOUR_MS, bArrived: false }]
 
     expect(BOOK_ONE({ at: START, openingHours: { fri: [9, 10, 11, 14, 15, 16, 17] }, appointmentList })).toEqual(['2027-01-01T10:00', '2027-01-01T11:00', '2027-01-01T14:00'])
   })
@@ -87,7 +87,7 @@ describe('SET_OPEN_TO_PUBLIC', () => {
 
   it('closes, keeping the Appointments already booked, with no request to come', () => {
     const start = NEW_GAME()
-    const appointmentList = [{ patientId: 'patient-1', at: start.now + 3 * HOUR_MS }]
+    const appointmentList = [{ patientId: 'patient-1', at: start.now + 3 * HOUR_MS, bArrived: false }]
     const state = DEEP_FREEZE<GameState>({ ...start, bOpenToPublic: true, nextRequestAt: start.now + HOUR_MS, appointmentList })
     const closed = SET_OPEN_TO_PUBLIC({ state, now: state.now, bOpen: false })
 

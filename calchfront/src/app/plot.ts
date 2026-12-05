@@ -28,6 +28,17 @@ export interface Plot {
   clock: Mesh
   // the house lamps under the ceiling, off until the scene turns them up at night
   lampList: PointLight[]
+  // the way Patients come: from outside the gate along the path, then through the Consultation room's door to just inside it
+  patientRoute: Vector3[]
+  // where waiting Patients go, in the order they fill: the 4 waiting chairs, then standing spots along the room's south wall
+  waitingSpotList: WaitingSpot[]
+}
+
+// a waiting Patient's place, and the way they face there: a yaw of 0 faces south (+z), like the PC's
+export interface WaitingSpot {
+  position: Vector3
+  yaw: number
+  bSeated: boolean
 }
 
 export interface Thing extends PanelTarget {
@@ -81,6 +92,14 @@ const LAMP_DROP_M = 0.3
 const LAMP_RANGE_M = 7
 const BED = { w: 1.2, h: 0.45, d: 2.4, color: 0x6b4a2b }
 const CHAIR = { w: 0.5, h: 0.45, d: 0.5, color: 0x8a5a2b }
+// the waiting chairs along the Consultation room's outer wall
+const CHAIR_X = -7.55
+const CHAIR_Z_LIST = [-0.6, 0.2, 1, 1.8]
+// a seated Patient stands this far east of the chair's center before sitting down: Sit_Chair_Idle moves the hips back over the seat
+const SEAT_OFFSET_M = 0.25
+// the standing spots along the Consultation room's south wall, either side of its door, for Patients past the 4th
+const STANDING_X_LIST = [-6.8, -6.1, -5.4, -3, -2.3, -1.6, -0.9]
+const STANDING_Z = 2.5
 const TABLE = { w: 1, h: 0.9, d: 0.6 }
 // a plant is 6 tufts in two rows along its Bed
 const TUFT_OFFSET_LIST = [-0.8, 0, 0.8].flatMap(z => [[-0.3, z], [0.3, z]])
@@ -231,9 +250,14 @@ export function BUILD_PLOT (): Plot {
   const calendar = addOnWall({ kind: 'calendar', id: 'calendar', w: 0.6, h: 0.5, d: 0.05, x: -6.2, y: 1.2, wallZ: -2, color: 0xffffff })
   const clock = addOnWall({ kind: 'clock', id: 'clock', w: 0.35, h: 0.35, d: 0.05, x: -5.3, y: 1.3, wallZ: -2, color: 0x303030 })
   const hungList = [calendar, clock]
-  for (const z of [-0.6, 0.2, 1, 1.8]) {
-    addSolid({ ...CHAIR, x: -7.55, z })
+  for (const z of CHAIR_Z_LIST) {
+    addSolid({ ...CHAIR, x: CHAIR_X, z })
   }
+  // seated facing east, their back to the wall; standing facing north, into the room
+  const waitingSpotList = [
+    ...CHAIR_Z_LIST.map(z => ({ position: new Vector3(CHAIR_X + SEAT_OFFSET_M, 0, z), yaw: Math.PI / 2, bSeated: true })),
+    ...STANDING_X_LIST.map(x => ({ position: new Vector3(x, 0, STANDING_Z), yaw: Math.PI, bSeated: false })),
+  ]
 
   // the living room: the Couch; the Parcel spot is the mat just outside the front door
   addThing({ kind: 'couch', id: 'couch', w: 0.9, h: 0.9, d: 2, x: 7.45, z: 0.5, color: 0x6a5acd })
@@ -278,5 +302,8 @@ export function BUILD_PLOT (): Plot {
 
   const thingList = thingMeshList.map(mesh => ({ ...mesh.userData as PanelTarget, box: new Box3().setFromObject(mesh), mesh }))
 
-  return { group, navInputList, colliderList, start: new Vector3(4, 0, 5), house, thingList, plantById, setupMaterialById, parcel, calendar, clock, lampList }
+  // the gate is at x -4 on the hedge's south side (z 16), and so is the Consultation room's door on the house's (z 3)
+  const patientRoute = [new Vector3(-4, 0, 16.5), new Vector3(-4, 0, 3.8), new Vector3(-4, 0, 2.2)]
+
+  return { group, navInputList, colliderList, start: new Vector3(4, 0, 5), house, thingList, plantById, setupMaterialById, parcel, calendar, clock, lampList, patientRoute, waitingSpotList }
 }

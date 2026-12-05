@@ -45,7 +45,7 @@ function BOOK_REQUESTS (_: { state: GameState, now: number }): GameState {
     if (IS_SET(at)) {
       const patient = GENERATE_PATIENT({ state: _.state, id: `patient-${patientList.length + 1}`, getRandomValues: random.getRandomValues })
       patientList.push(patient)
-      appointmentList.push({ patientId: patient.id, at })
+      appointmentList.push({ patientId: patient.id, at, bArrived: false })
       takenSet.add(at)
     }
     requestAt += DRAW_REQUEST_GAP({ state: _.state, getRandomValues: random.getRandomValues })

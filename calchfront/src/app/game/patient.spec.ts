@@ -98,7 +98,7 @@ describe('GENERATE_PATIENT', () => {
     expect(Math.abs(psychologyShare - share)).toBeLessThan(0.03)
   })
 
-  it('draws the traits: a first name by sex, an age from 6 to 80 with even odds, a daisy allergy 1 time in 10, pregnancy for 1 woman in 5 aged 18–45, a tint', () => {
+  it('draws the traits: a first name by sex, an age from 6 to 80 with even odds, a daisy allergy 1 time in 10, pregnancy for 1 woman in 5 aged 18–45, a tint, a model', () => {
     const patientList = GENERATE_MANY({ state: START })
     const ageSet = new Set(patientList.map(patient => patient.age))
     const pregnantList = patientList.filter(patient => patient.bPregnant)
@@ -113,6 +113,8 @@ describe('GENERATE_PATIENT', () => {
       bPregnantWomen1845: pregnantList.every(patient => patient.sex === 'female' && patient.age >= 18 && patient.age <= 45),
       pregnantShare: TO_TENTH(pregnantList.length / womanCount),
       bTint: patientList.every(patient => Number.isInteger(patient.tintHue) && patient.tintHue >= 0 && patient.tintHue <= 359),
-    }).toEqual({ femaleShare: 0.5, bNameBySex: true, ages: [6, 80, 75], daisyAllergyShare: 0.1, bPregnantWomen1845: true, pregnantShare: 0.2, bTint: true })
+      // the KayKit Adventurers models other than the PC's Mage
+      modelIdList: [...new Set(patientList.map(patient => patient.modelId))].sort(),
+    }).toEqual({ femaleShare: 0.5, bNameBySex: true, ages: [6, 80, 75], daisyAllergyShare: 0.1, bPregnantWomen1845: true, pregnantShare: 0.2, bTint: true, modelIdList: ['barbarian', 'knight', 'rogue', 'rogue-hooded'] })
   })
 })

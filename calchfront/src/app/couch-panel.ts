@@ -63,12 +63,14 @@ export class CouchPanel {
   // when nothing is on its way, what would count
   protected readonly nextEventText = computed(() => {
     const at = this.nextEventAt()
-    return IS_SET(at) ? `${FORMAT_GAME_TIME(at)}, in ${FORMAT_GAME_DURATION(at - this.game.clock())}` : 'A Batch finishing, a plant ready or a Parcel'
+    return IS_SET(at) ? `${FORMAT_GAME_TIME(at)}, in ${FORMAT_GAME_DURATION(at - this.game.clock())}` : 'A Batch finishing, a plant ready, a Parcel or a Patient'
   })
 
+  // with nothing on its way, a waiting Patient's reason, the only one the wake hour can get, still comes first
   protected readonly nextEventBlocker = computed(() => {
     const at = this.nextEventAt()
-    return IS_SET(at) ? SLEEP_BLOCKER({ state: this.game.state(), now: this.game.clock(), until: at }) : 'Nothing on its way'
+    const wakeBlocker = this.wakeBlocker()
+    return IS_SET(at) ? SLEEP_BLOCKER({ state: this.game.state(), now: this.game.clock(), until: at }) : wakeBlocker !== '' ? wakeBlocker : 'Nothing on its way'
   })
 
   // the wake hour goes round the clock

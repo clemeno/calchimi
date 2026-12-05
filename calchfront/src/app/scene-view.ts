@@ -9,7 +9,10 @@ import type { GrowthStage } from './game/bed'
 import { GET_BED_GROWTH } from './game/bed'
 import type { PanelTarget } from './game.service'
 import { Game, PANEL_KIND_LIST } from './game.service'
+import { BUILD_PATIENT_VIEW } from './patient-view'
+import type { Thing } from './plot'
 import { BUILD_PLOT } from './plot'
+import { ADVENTURER_SCALE, TURN_RATE, WALK_ALONG, WALK_SPEED, WRAP_ANGLE } from './walk'
 import { BUILD_WORLD_TIME } from './world-time'
 
 CameraControls.install({ THREE: { Box3, MathUtils, Matrix4, Quaternion, Raycaster, Sphere, Spherical, Vector2, Vector3, Vector4 } })
@@ -50,8 +53,6 @@ const MAX_VERTICAL_FOV = 100
 const CAMERA_MARGIN_M = 0.2
 const TAP_MAX_MS = 250
 const TAP_MAX_PX = 8
-const PC_SPEED = 3.5
-const PC_TURN_RATE = 12
 // past 1.5 device pixels per CSS pixel, 4K screens and phones pay for pixels nobody sees
 const MAX_PIXEL_RATIO = 1.5
 // the longest frame the PC moves by: a long frame after a stall must not teleport it
@@ -68,12 +69,9 @@ const NEAR_FOCUS_M = 0.5
 const BEHIND_SLACK = 10 * DEG
 // how high a wall stands while the cutaway drops it
 const CUT_H = 0.3
-const ARRIVED_M = 1e-3
 const ANIMATION_FADE_S = 0.2
 // the Mage's held items: the PC works with bare hands
 const HIDDEN_NODE_LIST = ['Spellbook', 'Spellbook_open', '1H_Wand', '2H_Staff']
-// the Mage stands 2.2 m with its hat; the camera values were tuned on the prototype's 1.8 m PC
-const MAGE_SCALE = 0.8
 // cells of 0.1 m; a 0.3 m radius around the PC, 1.8 m of headroom, 0.2 m steps
 const NAV_MESH_CONFIG = { cs: 0.1, ch: 0.1, walkableRadius: 3, walkableHeight: 18, walkableClimb: 2 }
 // the y extent stays below the 0.45 m Bed tops, so a click never snaps onto the navmesh island on top of furniture
@@ -92,10 +90,6 @@ const STAGE_LOOK: Record<GrowthStage, { height: number, color: number }> = {
 const BUSY_GLOW = { color: 0xffa040, min: 0.15, max: 0.5, periodMs: 1000 }
 // a Setup spot shows its Setup this faintly until one is installed there
 const EMPTY_SETUP_OPACITY = 0.3
-
-function WRAP_ANGLE (v: number): number {
-  return Math.atan2(Math.sin(v), Math.cos(v))
-}
 
 // a mesh is drawn, and takes clicks, only while it and every ancestor are visible: an empty Bed hides its plant's group, not each tuft
 function IS_SHOWN (v: Object3D): boolean {
@@ -145,6 +139,8 @@ export class SceneView {
   private readonly plot = BUILD_PLOT()
   // the sky, the sun, the lamps, the wall calendar and clock, by the hour
   private readonly stepWorldTime = BUILD_WORLD_TIME({ scene: this.scene, plot: this.plot })
+  // the waiting Patients, walking in and waiting at their spots
+  private readonly patientView = BUILD_PATIENT_VIEW({ scene: this.scene, plot: this.plot })
   // the PC's position and facing: view state, never saved; the Mage model joins it once loaded
   private readonly pc = new Group()
   private yaw = Math.PI
@@ -299,6 +295,11 @@ export class SceneView {
     })
   }
 
+  // the Plot's things and the waiting Patients
+  private get thingList (): Thing[] {
+    return [...this.plot.thingList, ...this.patientView.thingList]
+  }
+
   // a click walk is going on, or waits to open a panel
   get bWalking (): boolean {
     return this.path.length > 0 || IS_SET(this.reach)
@@ -371,7 +372,7 @@ export class SceneView {
       this.animation = { mixer, idle: mixer.clipAction(idleClip), walk: mixer.clipAction(walkClip), head, neck }
       this.animation.idle.play()
       this.headPose.copy(head.quaternion)
-      mage.scale.setScalar(MAGE_SCALE)
+      mage.scale.setScalar(ADVENTURER_SCALE)
       this.pc.add(mage)
     }
   }
@@ -381,8 +382,8 @@ export class SceneView {
     const rect = this.renderer.domElement.getBoundingClientRect()
     const ndc = new Vector2((_.event.clientX - rect.left) / rect.width * 2 - 1, -(_.event.clientY - rect.top) / rect.height * 2 + 1)
     this.raycaster.setFromCamera(ndc, this.camera)
-    // hidden meshes take no click: the roof while the PC is inside, what hangs on a dropped wall, an empty Bed's plant
-    const hit = this.raycaster.intersectObject(this.plot.group).find(each => IS_SHOWN(each.object))
+    // hidden meshes take no click: the roof while the PC is inside, what hangs on a dropped wall, an empty Bed's plant, a Patient on their way
+    const hit = this.raycaster.intersectObjects([this.plot.group, this.patientView.hitGroup]).find(each => IS_SHOWN(each.object))
     if (_.bWalk) {
       this.cancelWalk()
     }
@@ -391,7 +392,7 @@ export class SceneView {
       const bObject = IS_SET(clicked.kind)
       this.headFocus = bObject ? new Box3().setFromObject(hit.object).getCenter(new Vector3()) : hit.point.clone()
       this.bFocusEndsWithWalk = _.bWalk && !bObject
-      const thing = this.plot.thingList.find(each => each.id === clicked.id && PANEL_KIND_LIST.includes(each.kind))
+      const thing = this.thingList.find(each => each.id === clicked.id && PANEL_KIND_LIST.includes(each.kind))
       if (_.bWalk && IS_SET(thing) && FLAT_DISTANCE_TO_BOX({ point: this.pc.position, box: thing.box }) <= REACH_M) {
         this.game.panelTarget.set({ kind: thing.kind, id: thing.id })
       } else if (_.bWalk) {
@@ -429,7 +430,7 @@ export class SceneView {
       const direction = this.scratch.set(fx * forward - fz * right, 0, fz * forward + fx * right).normalize()
       this.yawGoal = Math.atan2(direction.x, direction.z)
       const from = this.pc.position
-      const stride = PC_SPEED * _.dt
+      const stride = WALK_SPEED * _.dt
       const { polyRef } = _.query.findClosestPoint(from, NAV_QUERY_OPTION)
       // moveAlongSurface slides along walls instead of stopping at them
       const result = _.query.moveAlongSurface(polyRef, from, { x: from.x + direction.x * stride, y: from.y, z: from.z + direction.z * stride })
@@ -440,25 +441,10 @@ export class SceneView {
   }
 
   private stepWalk (dt: number): void {
-    const position = this.pc.position
-    let budget = PC_SPEED * dt
-    let waypoint = this.path[0]
-    while (budget > 0 && IS_SET(waypoint)) {
-      const toWaypoint = this.scratch.set(waypoint.x - position.x, 0, waypoint.z - position.z)
-      const distance = toWaypoint.length()
-      const stride = Math.min(budget, distance)
-      if (distance > ARRIVED_M) {
-        this.yawGoal = Math.atan2(toWaypoint.x, toWaypoint.z)
-        position.addScaledVector(toWaypoint.normalize(), stride)
-      }
-      budget -= stride
-      if (stride === distance) {
-        this.path.shift()
-        if (this.path.length === 0 && this.bFocusEndsWithWalk) {
-          this.headFocus = null
-        }
-      }
-      waypoint = this.path[0]
+    const bWalking = this.path.length > 0
+    this.yawGoal = WALK_ALONG({ position: this.pc.position, path: this.path, distance: WALK_SPEED * dt }) ?? this.yawGoal
+    if (bWalking && this.path.length === 0 && this.bFocusEndsWithWalk) {
+      this.headFocus = null
     }
   }
 
@@ -469,7 +455,7 @@ export class SceneView {
       this.stepKeys({ dt, query: this.nav.query })
       this.stepWalk(dt)
     }
-    this.yaw += WRAP_ANGLE(this.yawGoal - this.yaw) * Math.min(1, PC_TURN_RATE * dt)
+    this.yaw += WRAP_ANGLE(this.yawGoal - this.yaw) * Math.min(1, TURN_RATE * dt)
     pc.rotation.y = this.yaw
     if (IS_SET(this.animation)) {
       const bMoving = !this.previous.equals(pc.position)
@@ -494,6 +480,7 @@ export class SceneView {
     this.stepPlants()
     this.stepSetups()
     this.plot.parcel.visible = this.game.state().parcelList.length > 0
+    this.patientView.step({ state: this.game.state(), dt })
     this.stepWorldTime(this.game.now)
     // the camera follows without lag; its own smoothing only eases orbit and zoom
     controls.moveTo(pc.position.x, pc.position.y + TARGET_HEIGHT, pc.position.z, false)
@@ -516,7 +503,7 @@ export class SceneView {
     const origin = this.animation?.head.getWorldPosition(this.headPosition) ?? this.pc.position
     const direction = this.camera.getWorldDirection(this.look)
     let best: { target: PanelTarget, angle: number } | null = null
-    for (const thing of this.plot.thingList) {
+    for (const thing of this.thingList) {
       const bInReach = PANEL_KIND_LIST.includes(thing.kind) && IS_SHOWN(thing.mesh) && FLAT_DISTANCE_TO_BOX({ point: this.pc.position, box: thing.box }) <= REACH_M
       const angle = bInReach ? FLAT_ANGLE_TO_BOX({ origin, direction, box: thing.box }) : Math.PI
       if (angle <= FACING_HALF_ANGLE && angle < (best?.angle ?? Math.PI)) {

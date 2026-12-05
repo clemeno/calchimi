@@ -173,6 +173,10 @@ _Avoid_: Booking (the Appointment it makes), call
 A Patient who arrives without an Appointment, at any hour.
 _Avoid_: Walk-in, urgent case
 
+**Waiting Patient**:
+A Patient who has arrived and sits, or stands, in the Consultation room until their Consultation is over; they wait without limit.
+_Avoid_: Queue, waiting list
+
 ### Economy
 
 **Coin**:
@@ -194,7 +198,7 @@ The Plot's own clock and calendar: a game day passes in one real hour, and time 
 _Avoid_: Real time, wall clock (for the in-game time)
 
 **Sleep**:
-Skipping game time on the Couch, until a chosen time or the next event.
+Skipping game time on the Couch, until a chosen time or the next event; a Patient arriving ends it early, and it can't start while one waits.
 _Avoid_: Rest, skip, fast-forward
 
 ### Smartphone

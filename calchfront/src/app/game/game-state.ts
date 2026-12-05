@@ -45,6 +45,9 @@ export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
 
 export type Sex = 'female' | 'male'
 
+// the KayKit Adventurers models other than the PC's Mage
+export type PatientModelId = 'barbarian' | 'knight' | 'rogue' | 'rogue-hooded'
+
 // a townsperson who booked, drawn by the Patient generator (GENERATE_PATIENT)
 export interface Patient {
   // `patient-1`, `patient-2`… in booking order
@@ -56,7 +59,8 @@ export interface Patient {
   age: number
   bPregnant: boolean
   bDaisyAllergy: boolean
-  // the model's tint, a hue in degrees from 0 to 359
+  // the model, and its tint, a hue in degrees from 0 to 359
+  modelId: PatientModelId
   tintHue: number
   // the true Ailment
   ailmentId: string
@@ -66,6 +70,8 @@ export interface Patient {
 export interface Appointment {
   patientId: string
   at: number
+  // whether its Patient has come, at `at`: each Appointment brings its Patient once
+  bArrived: boolean
 }
 
 // everything the game keeps, and nothing else: one plain JSON-serializable object (ADR 0002)
@@ -96,6 +102,8 @@ export interface GameState {
   patientList: Patient[]
   // past and upcoming, in booking order
   appointmentList: Appointment[]
+  // the Patients in the Consultation room, in arrival order
+  waitingPatientIdList: string[]
   // game milliseconds of the next booking request; null while closed to the public
   nextRequestAt: number | null
 }
@@ -137,6 +145,7 @@ export function NEW_GAME (): GameState {
     openingHours: { mon: [], tue: [], wed: [], thu: [], fri: [], sat: [], sun: [] },
     patientList: [],
     appointmentList: [],
+    waitingPatientIdList: [],
     nextRequestAt: null,
   }
 }

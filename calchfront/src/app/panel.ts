@@ -11,6 +11,7 @@ import { SETUP_BY_ID } from './game/process'
 import type { PanelTarget } from './game.service'
 import { Game } from './game.service'
 import { ParcelPanel } from './parcel-panel'
+import { PatientPanel } from './patient-panel'
 import { SetupPanel } from './setup-panel'
 
 // what the app hands the panel in a bottom sheet: the sheet's height, for the scene to frame the PC above it
@@ -18,7 +19,7 @@ export interface PanelSheetData {
   onHeight: (v: number) => void
 }
 
-const PLACE_BY_KIND: Partial<Record<string, string>> = { bed: 'Garden', setup: 'Laboratory', parcel: 'Front door', couch: 'Living room' }
+const PLACE_BY_KIND: Partial<Record<string, string>> = { bed: 'Garden', setup: 'Laboratory', parcel: 'Front door', couch: 'Living room', patient: 'Consultation room' }
 // the kinds with a single object, named by their kind
 const NAME_BY_KIND: Partial<Record<string, string>> = { parcel: 'Parcel', couch: 'Couch', calendar: 'Calendar' }
 
@@ -27,7 +28,7 @@ const NAME_BY_KIND: Partial<Record<string, string>> = { parcel: 'Parcel', couch:
  * @param _ - The state and the object
  * @param _.state - The current state
  * @param _.target - The object's kind and id
- * @returns For example 'Peppermint bed', 'Empty bed', 'Drying rack', 'Parcel' or 'Couch'
+ * @returns For example 'Peppermint bed', 'Empty bed', 'Drying rack', 'Parcel', 'Couch', or a Patient's first name
  * @example
  * ```typescript
  * GET_TARGET_NAME({ state: NEW_GAME(), target: { kind: 'bed', id: 'bed-1' } }) // returns 'Peppermint bed'
@@ -38,14 +39,15 @@ export function GET_TARGET_NAME (_: { state: GameState, target: PanelTarget }): 
   const bedName = IS_SET(plant) ? `${plant.name} bed` : 'Empty bed'
 
   const setupName = SETUP_BY_ID[_.target.id]?.name
+  const firstName = _.state.patientList.find(patient => patient.id === _.target.id)?.firstName
 
-  return _.target.kind === 'bed' ? bedName : NAME_BY_KIND[_.target.kind] ?? setupName ?? _.target.id
+  return _.target.kind === 'bed' ? bedName : NAME_BY_KIND[_.target.kind] ?? setupName ?? firstName ?? _.target.id
 }
 
 // the object panel, in the side sheet or the bottom sheet: a header with the close button, then the panel of the object's kind
 @Component({
   selector: 'app-panel',
-  imports: [MatButtonModule, MatIconModule, BedPanel, CouchPanel, ParcelPanel, SetupPanel],
+  imports: [MatButtonModule, MatIconModule, BedPanel, CouchPanel, ParcelPanel, PatientPanel, SetupPanel],
   template: `
     @if (game.panelTarget(); as target) {
       <header>
@@ -67,6 +69,9 @@ export function GET_TARGET_NAME (_: { state: GameState, target: PanelTarget }): 
         }
         @case ('couch') {
           <app-couch-panel />
+        }
+        @case ('patient') {
+          <app-patient-panel [patientId]="target.id" />
         }
       }
     }

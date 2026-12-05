@@ -8,24 +8,9 @@ import { GET_BED_GROWTH, HARVEST, HARVEST_BLOCKER, PLANT } from './game/bed'
 import { PLANT_BY_ID, RESOURCE_BY_ID } from './game/plant'
 import { GET_STOCK_NAME } from './game/stock'
 import { Game } from './game.service'
+import { FORMAT_GAME_DURATION } from './game-time'
 
 const STAGE_NAME: Record<GrowthStage, string> = { sprout: 'Sprouting', growing: 'Growing', ready: 'Ready to harvest' }
-
-/**
- * A game duration as the panels show it, to the nearest minute and at least 1 min: countdowns read the clock, up to 24 game seconds behind.
- * @param v - Game milliseconds
- * @returns For example '1 h 20 min', '4 h' or '5 min', and '' for 0
- * @example
- * ```typescript
- * FORMAT_GAME_DURATION(80 * 60_000) // returns '1 h 20 min'
- * ```
- */
-export function FORMAT_GAME_DURATION (v: number): string {
-  const minuteCount = v > 0 ? Math.max(1, Math.round(v / 60_000)) : 0
-  const hourCount = Math.floor(minuteCount / 60)
-
-  return [hourCount > 0 ? `${hourCount} h` : '', minuteCount % 60 > 0 ? `${minuteCount % 60} min` : ''].filter(part => part !== '').join(' ')
-}
 
 // the Bed panel: the plant, its stage and time until ready (game time, through the clock), and Harvest;
 // then the Seeds in Stock, to plant in an empty Bed, or to replace the plant after a confirmation

@@ -9,7 +9,7 @@ import { MatSidenavModule } from '@angular/material/sidenav'
 import { IS_SET } from 'cme-utils'
 import { map } from 'rxjs'
 import type { PhoneScreen } from './game.service'
-import { Game } from './game.service'
+import { Game, SLEEP_FADE_MS } from './game.service'
 import type { PanelSheetData } from './panel'
 import { GET_TARGET_NAME, Panel } from './panel'
 import type { ScreenClass } from './phone'
@@ -54,6 +54,7 @@ function SCREEN_CLASS (_: { bNarrow: boolean, bShort: boolean }): ScreenClass {
 })
 export class App {
   protected readonly game = inject(Game)
+  protected readonly sleepFadeMs = SLEEP_FADE_MS
   private readonly sceneView = viewChild.required(SceneView)
   private readonly phone = viewChild(Phone)
   private readonly sheet = inject(MatBottomSheet)

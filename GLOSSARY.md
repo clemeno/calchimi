@@ -77,8 +77,12 @@ _Avoid_: Machine, station, workbench
 The room where the PC receives Patients, diagnoses them and gives them a Treatment.
 _Avoid_: Office, clinic
 
+**Living room**:
+The PC's private room at the front of the house, with the front door and the Couch.
+_Avoid_: Lounge, bedroom
+
 **Couch**:
-The piece of furniture in the house where the PC Sleeps.
+The piece of furniture in the living room where the PC Sleeps.
 _Avoid_: Bed (a patch in the Garden)
 
 ### Production

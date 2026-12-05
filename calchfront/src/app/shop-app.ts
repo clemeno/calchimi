@@ -3,12 +3,12 @@ import { MatButtonModule } from '@angular/material/button'
 import { MatButtonToggleModule } from '@angular/material/button-toggle'
 import { MatIconModule } from '@angular/material/icon'
 import { GET_OBJECT_ENTRY_LIST, IS_SET } from 'cme-utils'
-import { FORMAT_GAME_DURATION } from './bed-panel'
 import { PLANT_BY_ID } from './game/plant'
 import { SETUP_BY_ID } from './game/process'
 import { CHECKOUT, CHECKOUT_BLOCKER, GET_BUY_REASON, GET_CART_TOTAL, PRICE_BY_ID } from './game/shop'
 import { GET_STOCK_NAME } from './game/stock'
 import { Game } from './game.service'
+import { FORMAT_GAME_DURATION, FORMAT_GAME_TIME } from './game-time'
 
 type ShopTab = 'seeds' | 'setups' | 'orders'
 
@@ -96,10 +96,10 @@ export class ShopApp {
     return (this.tab() === 'setups' ? SETUP_ID_LIST : SEED_ID_LIST).map(id => ({ id, name: GET_STOCK_NAME(id), price: PRICE_BY_ID[id] ?? 0, reason: GET_BUY_REASON({ state, cart, id }), count: cart[id] ?? 0 }))
   })
 
-  // game time is UTC (ADR 0003); the countdown follows the clock
+  // the countdown follows the clock
   protected readonly orderList = computed(() => this.game.state().orderList.map(order => ({
     text: CONTENTS_TEXT(order.contents),
-    time: new Date(order.arrivesAt).toISOString().slice(11, 16),
+    time: FORMAT_GAME_TIME(order.arrivesAt),
     left: FORMAT_GAME_DURATION(order.arrivesAt - this.game.clock()),
   })))
 

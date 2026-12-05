@@ -1,5 +1,5 @@
 import { IS_SET } from 'cme-utils'
-import { Box3, BoxGeometry, ConeGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Vector3 } from 'three'
+import { Box3, BoxGeometry, ConeGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry, PointLight, Vector3 } from 'three'
 import type { PanelTarget } from './game.service'
 
 // the Plot (spec #19, Plot layout), from buildRoadside() on the prototype/plot-layout branch: x east, z south, the road along the south edge
@@ -23,6 +23,11 @@ export interface Plot {
   setupMaterialById: Map<string, MeshStandardMaterial>
   // the Parcel on the mat outside the front door, which the scene shows while one waits there
   parcel: Mesh
+  // the Consultation room's wall calendar and clock, whose front faces the scene draws the date and time on
+  calendar: Mesh
+  clock: Mesh
+  // the house lamps under the ceiling, off until the scene turns them up at night
+  lampList: PointLight[]
 }
 
 export interface Thing extends PanelTarget {
@@ -71,6 +76,9 @@ const MIN_SEGMENT_M = 0.05
 // a hung thing touches its wall's face: the box test allows for rounding
 const TOUCH_M = 0.01
 const SETUP_Z = -6.55
+// the lamps hang this far below the ceiling, and light this far around
+const LAMP_DROP_M = 0.3
+const LAMP_RANGE_M = 7
 const BED = { w: 1.2, h: 0.45, d: 2.4, color: 0x6b4a2b }
 const CHAIR = { w: 0.5, h: 0.45, d: 0.5, color: 0x8a5a2b }
 const TABLE = { w: 1, h: 0.9, d: 0.6 }
@@ -87,6 +95,7 @@ const COLOR = {
   road: 0x606060,
   mat: 0x8b6b4a,
   parcel: 0xc19a6b,
+  lamp: 0xffd9a0,
 }
 
 /**
@@ -219,10 +228,9 @@ export function BUILD_PLOT (): Plot {
 
   // the Consultation room: the desk, the calendar and clock on the wall shared with the Laboratory, the 4 waiting chairs along the outer wall
   addSolid({ w: 1.4, h: 0.75, d: 0.7, x: -3.5, z: -0.5, color: CHAIR.color })
-  const hungList = [
-    addOnWall({ kind: 'calendar', id: 'calendar', w: 0.6, h: 0.5, d: 0.05, x: -6.2, y: 1.2, wallZ: -2, color: 0xffffff }),
-    addOnWall({ kind: 'clock', id: 'clock', w: 0.35, h: 0.35, d: 0.05, x: -5.3, y: 1.3, wallZ: -2, color: 0x303030 }),
-  ]
+  const calendar = addOnWall({ kind: 'calendar', id: 'calendar', w: 0.6, h: 0.5, d: 0.05, x: -6.2, y: 1.2, wallZ: -2, color: 0xffffff })
+  const clock = addOnWall({ kind: 'clock', id: 'clock', w: 0.35, h: 0.35, d: 0.05, x: -5.3, y: 1.3, wallZ: -2, color: 0x303030 })
+  const hungList = [calendar, clock]
   for (const z of [-0.6, 0.2, 1, 1.8]) {
     addSolid({ ...CHAIR, x: -7.55, z })
   }
@@ -254,6 +262,14 @@ export function BUILD_PLOT (): Plot {
     plantById.set(id, { group: plant, material })
   }
 
+  // one lamp in each front room, two along the Laboratory; without shadows, their light also spills on the ground outside, like light from the windows
+  const lampList = [[-4, 0.5], [4, 0.5], [-4, -4.5], [4, -4.5]].map(([x = 0, z = 0]) => {
+    const lamp = new PointLight(COLOR.lamp, 0, LAMP_RANGE_M)
+    lamp.position.set(x, WALL_H - LAMP_DROP_M, z)
+    group.add(lamp)
+    return lamp
+  })
+
   const wallList = houseWallList.map(mesh => {
     const box = new Box3().setFromObject(mesh)
     return { mesh, box, hungList: hungList.filter(each => box.intersectsBox(new Box3().setFromObject(each).expandByScalar(TOUCH_M))) }
@@ -262,5 +278,5 @@ export function BUILD_PLOT (): Plot {
 
   const thingList = thingMeshList.map(mesh => ({ ...mesh.userData as PanelTarget, box: new Box3().setFromObject(mesh), mesh }))
 
-  return { group, navInputList, colliderList, start: new Vector3(4, 0, 5), house, thingList, plantById, setupMaterialById, parcel }
+  return { group, navInputList, colliderList, start: new Vector3(4, 0, 5), house, thingList, plantById, setupMaterialById, parcel, calendar, clock, lampList }
 }

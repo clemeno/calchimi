@@ -3,13 +3,13 @@ import { MatButtonModule } from '@angular/material/button'
 import { MatIconModule } from '@angular/material/icon'
 import { MatListModule } from '@angular/material/list'
 import { IS_SET } from 'cme-utils'
-import { FORMAT_GAME_DURATION } from './bed-panel'
 import { START_BATCH, START_BATCH_BLOCKER } from './game/batch'
 import { GET_LOCK_REASON } from './game/knowledge'
 import { BATCH_MAX, PROCESS_BY_ID, RECIPE_LIST } from './game/process'
 import { INSTALL_SETUP, INSTALL_SETUP_BLOCKER } from './game/setup'
 import { GET_STOCK_NAME } from './game/stock'
 import { Game } from './game.service'
+import { FORMAT_GAME_DURATION } from './game-time'
 
 // the Setup panel: while not installed, Install from Stock; while busy, its Batch and the time left (game time, through the clock); while free, what its Process can make, how many, and Start
 @Component({

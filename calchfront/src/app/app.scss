@@ -75,3 +75,19 @@ mat-sidenav-content {
   right: calc(16px + env(safe-area-inset-right));
   bottom: calc(16px + env(safe-area-inset-bottom));
 }
+
+// Sleep's fade to black, over everything, Material's overlays included; it takes clicks only while dark
+.sleep-fade {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: black;
+  opacity: 0;
+  pointer-events: none;
+  transition-property: opacity;
+
+  &.dark {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}

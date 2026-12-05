@@ -3,13 +3,14 @@ import type { NavMesh, NavMeshQuery, Vector3 as NavPoint } from '@recast-navigat
 import CameraControls from 'camera-controls'
 import { IS_SET } from 'cme-utils'
 import type { AnimationAction, Object3D } from 'three'
-import { AnimationClip, AnimationMixer, Box3, BoxGeometry, Color, DirectionalLight, Euler, Group, HemisphereLight, MathUtils, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Quaternion, Ray, Raycaster, Scene, SkinnedMesh, Sphere, Spherical, Texture, Vector2, Vector3, Vector4, WebGLRenderer } from 'three'
+import { AnimationClip, AnimationMixer, Box3, BoxGeometry, Euler, Group, MathUtils, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Quaternion, Ray, Raycaster, Scene, SkinnedMesh, Sphere, Spherical, Texture, Vector2, Vector3, Vector4, WebGLRenderer } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { GrowthStage } from './game/bed'
 import { GET_BED_GROWTH } from './game/bed'
 import type { PanelTarget } from './game.service'
 import { Game, PANEL_KIND_LIST } from './game.service'
 import { BUILD_PLOT } from './plot'
+import { BUILD_WORLD_TIME } from './world-time'
 
 CameraControls.install({ THREE: { Box3, MathUtils, Matrix4, Quaternion, Raycaster, Sphere, Spherical, Vector2, Vector3, Vector4 } })
 
@@ -142,6 +143,8 @@ export class SceneView {
   private readonly scene = new Scene()
   private readonly game = inject(Game)
   private readonly plot = BUILD_PLOT()
+  // the sky, the sun, the lamps, the wall calendar and clock, by the hour
+  private readonly stepWorldTime = BUILD_WORLD_TIME({ scene: this.scene, plot: this.plot })
   // the PC's position and facing: view state, never saved; the Mage model joins it once loaded
   private readonly pc = new Group()
   private yaw = Math.PI
@@ -188,11 +191,7 @@ export class SceneView {
     const canvas = renderer.domElement
     host.append(canvas)
 
-    scene.background = new Color(0x9cc7e8)
-    scene.add(new HemisphereLight(0xffffff, 0x556633, 1.6))
-    const sun = new DirectionalLight(0xffffff, 1.8)
-    sun.position.set(5, 10, 4)
-    scene.add(sun, plot.group, pc)
+    scene.add(plot.group, pc)
     pc.position.copy(plot.start)
     pc.rotation.y = this.yaw
 
@@ -495,6 +494,7 @@ export class SceneView {
     this.stepPlants()
     this.stepSetups()
     this.plot.parcel.visible = this.game.state().parcelList.length > 0
+    this.stepWorldTime(this.game.now)
     // the camera follows without lag; its own smoothing only eases orbit and zoom
     controls.moveTo(pc.position.x, pc.position.y + TARGET_HEIGHT, pc.position.z, false)
     this.stepCutaway()

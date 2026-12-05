@@ -10,6 +10,7 @@ import { GET_STOCK_NAME } from './game/stock'
 import { REMEDY_BY_ID } from './game/treatment'
 import type { PhoneScreen } from './game.service'
 import { Game } from './game.service'
+import { FORMAT_GAME_DATE, FORMAT_GAME_TIME } from './game-time'
 import { ShopApp } from './shop-app'
 
 // the screen classes (spec #19, HUD and panels): narrow under 600 px wide, short under 480 px high, wide otherwise
@@ -154,9 +155,8 @@ export class Phone {
   private readonly device = viewChild.required<ElementRef<HTMLElement>>('device')
   protected readonly appList = APP_LIST
   protected readonly backgroundList = BACKGROUND_LIST
-  // game time is UTC (ADR 0003)
-  protected readonly time = computed(() => new Date(this.game.clock()).toISOString().slice(11, 16))
-  protected readonly date = computed(() => new Date(this.game.clock()).toISOString().slice(0, 10))
+  protected readonly time = computed(() => FORMAT_GAME_TIME(this.game.clock()))
+  protected readonly date = computed(() => FORMAT_GAME_DATE(this.game.clock()))
   protected readonly background = computed(() => BACKGROUND_LIST.find(background => background.id === this.game.state().backgroundId)?.gradient ?? null)
   protected readonly bWallpaper = computed(() => ['locked', 'home'].includes(this.game.phoneScreen()))
   protected readonly stockGroupList = computed(() => {

@@ -11,9 +11,10 @@ Run `npm run check` (lint, the scripts' typecheck, tests once, build) after ever
 - `src/app/game/`: the game core, framework-free TypeScript (ADR 0002). Lint bans Angular, Three.js, camera-controls and recast imports in it.
 - `src/app/game.service.ts`: the `Game` service holds the state in a signal and turns real frame time into game time (ADR 0003).
 - `src/app/scene-view.ts`: the one component owning the canvas and the render loop, which calls `game.tick` every frame (ADR 0001). It also owns the camera and the cutaway, the navmesh (recast, loaded through a dynamic `import()`), the PC and its head look, and the pointer input. It never runs game rules: a click on a mesh only sets `game.panelTarget`.
+- `src/app/world-time.ts`: the hour in the world, stepped by the scene every frame: the sky, the sun, the moonlight floor, the house lamps, and the wall calendar and clock drawn on canvas textures.
 - `src/app/plot.ts`: `BUILD_PLOT()` builds the Plot from primitive shapes, and hands the scene the house's footprint, roof and walls (with what hangs on each) for the cutaway. Every clickable mesh carries `userData = { kind, id }`.
 - `src/app/app.ts`: the app's one keyboard handler, which runs the spec's Esc order. Later features add their keys and Esc steps there, not in new listeners. It also shows the HUD (Coins, the "[F] …" prompt) and hosts the object panel: a side sheet, or a bottom sheet on narrow screens.
-- `src/app/panel.ts`: the object panel every kind shares (header, close). A new panel adds its kind to `PANEL_KIND_LIST` (`game.service.ts`), which a click, F or Enter can open, and its `@case` here: `bed-panel.ts`, `setup-panel.ts`, `parcel-panel.ts`.
+- `src/app/panel.ts`: the object panel every kind shares (header, close). A new panel adds its kind to `PANEL_KIND_LIST` (`game.service.ts`), which a click, F or Enter can open, and its `@case` here: `bed-panel.ts`, `setup-panel.ts`, `parcel-panel.ts`, `couch-panel.ts`.
 - `src/app/phone.ts`: the held Smartphone, modal over the running scene; `game.phoneScreen` says which screen, and `app.ts` drives its keys. A new app adds its screen to `PhoneScreen` (`game.service.ts`), its entry to `APP_LIST` and its `@case` here; a big one gets its own component, like `shop-app.ts`.
 - `public/models/`: served GLB files, outside the bundle. `Mage.glb` (the PC) comes from [KayKit Adventurers 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0), CC0, with the hat's brim halved: each `Mage_Hat` vertex past 0.56 from the hat's axis moved radially to `0.56 + (r − 0.56) / 2`, its normal adjusted to match.
 
@@ -27,6 +28,7 @@ cme-utils' Key Conventions; lint checks the mechanical ones and its messages say
 - Convert with `TO_NUMBER` / `TO_STRING`; test for null or undefined with `IS_SET`.
 - Loops: `for…of`, over `GET_OBJECT_ENTRY_LIST` or `.entries()` when the key or index is used.
 - `async` / `await`; nullish coalescing for defaults.
+- Game time shows through `game-time.ts`: `FORMAT_GAME_TIME` ('08:00'), `FORMAT_GAME_DATE` ('2027-01-01') and `FORMAT_GAME_DURATION` ('1 h 20 min'), all UTC (ADR 0003).
 - Search cme-utils' exports (`node_modules/cme-utils/ts/index.ts`) before writing a helper. `ARRAY_SUM([])` returns NaN: guard it with `IS_AN_ARRAY_AND_NOT_EMPTY`.
 
 ## Game core rules

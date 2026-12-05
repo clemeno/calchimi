@@ -23,3 +23,4 @@
 @if (game.phoneScreen() !== 'holstered') {
   <app-phone [screenClass]="screenClass()" [toggleKey]="keyLabel('KeyQ')" [backKey]="keyLabel('KeyE')" />
 }
+<div class="sleep-fade" aria-hidden="true" [class.dark]="game.bAsleep()" [style.transition-duration.ms]="sleepFadeMs"></div>

@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button'
 import { MatIconModule } from '@angular/material/icon'
 import { IS_SET } from 'cme-utils'
 import { BedPanel } from './bed-panel'
+import { CouchPanel } from './couch-panel'
 import type { GameState } from './game/game-state'
 import { PLANT_BY_ID } from './game/plant'
 import { SETUP_BY_ID } from './game/process'
@@ -17,14 +18,16 @@ export interface PanelSheetData {
   onHeight: (v: number) => void
 }
 
-const PLACE_BY_KIND: Partial<Record<string, string>> = { bed: 'Garden', setup: 'Laboratory', parcel: 'Front door' }
+const PLACE_BY_KIND: Partial<Record<string, string>> = { bed: 'Garden', setup: 'Laboratory', parcel: 'Front door', couch: 'Living room' }
+// the kinds with a single object, named by their kind
+const NAME_BY_KIND: Partial<Record<string, string>> = { parcel: 'Parcel', couch: 'Couch' }
 
 /**
  * The name of an object with a panel, as its panel and the prompt show it.
  * @param _ - The state and the object
  * @param _.state - The current state
  * @param _.target - The object's kind and id
- * @returns For example 'Peppermint bed', 'Empty bed', 'Drying rack' or 'Parcel'
+ * @returns For example 'Peppermint bed', 'Empty bed', 'Drying rack', 'Parcel' or 'Couch'
  * @example
  * ```typescript
  * GET_TARGET_NAME({ state: NEW_GAME(), target: { kind: 'bed', id: 'bed-1' } }) // returns 'Peppermint bed'
@@ -36,13 +39,13 @@ export function GET_TARGET_NAME (_: { state: GameState, target: PanelTarget }): 
 
   const setupName = SETUP_BY_ID[_.target.id]?.name
 
-  return _.target.kind === 'bed' ? bedName : _.target.kind === 'parcel' ? 'Parcel' : setupName ?? _.target.id
+  return _.target.kind === 'bed' ? bedName : NAME_BY_KIND[_.target.kind] ?? setupName ?? _.target.id
 }
 
 // the object panel, in the side sheet or the bottom sheet: a header with the close button, then the panel of the object's kind
 @Component({
   selector: 'app-panel',
-  imports: [MatButtonModule, MatIconModule, BedPanel, ParcelPanel, SetupPanel],
+  imports: [MatButtonModule, MatIconModule, BedPanel, CouchPanel, ParcelPanel, SetupPanel],
   template: `
     @if (game.panelTarget(); as target) {
       <header>
@@ -61,6 +64,9 @@ export function GET_TARGET_NAME (_: { state: GameState, target: PanelTarget }): 
         }
         @case ('parcel') {
           <app-parcel-panel />
+        }
+        @case ('couch') {
+          <app-couch-panel />
         }
       }
     }

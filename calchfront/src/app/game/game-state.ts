@@ -41,6 +41,23 @@ export interface Parcel {
   contents: Record<string, number>
 }
 
+export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
+
+// a townsperson who booked; the Patient generator (#29) adds the other traits
+export interface Patient {
+  // `patient-1`, `patient-2`… in booking order
+  id: string
+  firstName: string
+  age: number
+  ailmentId: string
+}
+
+// one Opening hour booked by one Patient: they arrive at its start, `at`, game milliseconds
+export interface Appointment {
+  patientId: string
+  at: number
+}
+
 // everything the game keeps, and nothing else: one plain JSON-serializable object (ADR 0002)
 export interface GameState {
   // game milliseconds since the Unix epoch, read in UTC (ADR 0003)
@@ -51,6 +68,8 @@ export interface GameState {
   bedList: Bed[]
   setupList: InstalledSetup[]
   knowledge: Record<Speciality, number>
+  // 0 to 100; Alchemy has none
+  reputation: Record<Exclude<Speciality, 'alchemy'>, number>
   // counts by Resource, Remedy, Seed or Setup id; an id at 0 may be missing
   stock: Record<string, number>
   // in checkout order, so by arrivesAt
@@ -59,6 +78,16 @@ export interface GameState {
   parcelList: Parcel[]
   // the Smartphone's background, one of BACKGROUND_LIST's ids
   backgroundId: string
+  // whether booking requests come; closing keeps the Appointments already booked
+  bOpenToPublic: boolean
+  // the Opening hours: each weekday's open whole hours by their start hour, ascending, so [9, 10, 11, 14] is 09–12 and 14–15
+  openingHours: Record<Weekday, number[]>
+  // every Patient who ever booked, in booking order
+  patientList: Patient[]
+  // past and upcoming, in booking order
+  appointmentList: Appointment[]
+  // game milliseconds of the next booking request; null while closed to the public
+  nextRequestAt: number | null
 }
 
 const START_NOW = Date.UTC(2027, 0, 1, 8)
@@ -89,9 +118,15 @@ export function NEW_GAME (): GameState {
     bedList,
     setupList: START_SETUP_ID_LIST.map(id => ({ id, batch: null })),
     knowledge: { alchemy: 0, pharmacy: 0, medicine: 0, psychology: 0 },
+    reputation: { pharmacy: 0, medicine: 0, psychology: 0 },
     stock: {},
     orderList: [],
     parcelList: [],
     backgroundId: 'night',
+    bOpenToPublic: false,
+    openingHours: { mon: [], tue: [], wed: [], thu: [], fri: [], sat: [], sun: [] },
+    patientList: [],
+    appointmentList: [],
+    nextRequestAt: null,
   }
 }

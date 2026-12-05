@@ -19,11 +19,11 @@ export interface PanelTarget {
   id: string
 }
 
-// the kinds of object with a panel; a click or F opens only these
-export const PANEL_KIND_LIST = ['bed', 'setup', 'parcel', 'couch']
+// the kinds a click, F or Enter opens: each has a panel, except the wall calendar, which brings out the Smartphone on the Agenda
+export const PANEL_KIND_LIST = ['bed', 'setup', 'parcel', 'couch', 'calendar']
 
 // where the Smartphone is: at the belt, or held on one of its screens (spec #19, Smartphone behavior)
-export type PhoneScreen = 'holstered' | 'locked' | 'home' | 'stock' | 'shop' | 'settings'
+export type PhoneScreen = 'holstered' | 'locked' | 'home' | 'stock' | 'shop' | 'agenda' | 'settings'
 
 // holds the game state for Angular and drives game time from the scene's render loop (ADR 0002)
 @Injectable({ providedIn: 'root' })

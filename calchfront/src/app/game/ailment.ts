@@ -1,23 +1,30 @@
 import type { Speciality } from './knowledge'
 
-// the 12 Ailments and their Speciality (spec #19, Ailments, Symptoms and Moves); their Symptoms come with the Patient generator (#29)
+// the 12 Ailments (spec #19, Ailments, Symptoms and Moves); their Symptoms come with the Consultation (#32)
 export interface Ailment {
   id: string
   name: string
   speciality: Speciality
+  // an acute Ailment can come as an Emergency
+  bAcute: boolean
+  // Coins a right Treatment pays
+  price: number
 }
 
+const MEDICINE = { speciality: 'medicine', price: 10 } as const
+const PSYCHOLOGY = { speciality: 'psychology', price: 8 } as const
+
 export const AILMENT_BY_ID: Readonly<Partial<Record<string, Ailment>>> = Object.fromEntries(([
-  { id: 'indigestion', name: 'Indigestion', speciality: 'medicine' },
-  { id: 'tension-headache', name: 'Tension headache', speciality: 'medicine' },
-  { id: 'chesty-cough', name: 'Chesty cough', speciality: 'medicine' },
-  { id: 'dry-cough', name: 'Dry cough', speciality: 'medicine' },
-  { id: 'sore-throat', name: 'Sore throat', speciality: 'medicine' },
-  { id: 'common-cold', name: 'Common cold', speciality: 'medicine' },
-  { id: 'sunburn', name: 'Sunburn', speciality: 'medicine' },
-  { id: 'minor-cuts-and-grazes', name: 'Minor cuts and grazes', speciality: 'medicine' },
-  { id: 'aching-muscles', name: 'Aching muscles', speciality: 'medicine' },
-  { id: 'mild-stress', name: 'Mild stress', speciality: 'psychology' },
-  { id: 'trouble-sleeping', name: 'Trouble sleeping', speciality: 'psychology' },
-  { id: 'worry', name: 'Worry', speciality: 'psychology' },
+  { id: 'indigestion', name: 'Indigestion', ...MEDICINE, bAcute: false },
+  { id: 'tension-headache', name: 'Tension headache', ...MEDICINE, bAcute: false },
+  { id: 'chesty-cough', name: 'Chesty cough', ...MEDICINE, bAcute: false },
+  { id: 'dry-cough', name: 'Dry cough', ...MEDICINE, bAcute: false },
+  { id: 'sore-throat', name: 'Sore throat', ...MEDICINE, bAcute: false },
+  { id: 'common-cold', name: 'Common cold', ...MEDICINE, bAcute: false },
+  { id: 'sunburn', name: 'Sunburn', ...MEDICINE, bAcute: true },
+  { id: 'minor-cuts-and-grazes', name: 'Minor cuts and grazes', ...MEDICINE, bAcute: true },
+  { id: 'aching-muscles', name: 'Aching muscles', ...MEDICINE, bAcute: false },
+  { id: 'mild-stress', name: 'Mild stress', ...PSYCHOLOGY, bAcute: false },
+  { id: 'trouble-sleeping', name: 'Trouble sleeping', ...PSYCHOLOGY, bAcute: false },
+  { id: 'worry', name: 'Worry', ...PSYCHOLOGY, bAcute: false },
 ] satisfies Ailment[]).map(v => [v.id, v]))

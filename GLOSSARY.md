@@ -165,6 +165,10 @@ _Avoid_: Open (alone, meaning one hour of the Opening hours)
 One hour of the Opening hours booked by one Patient.
 _Avoid_: Booking, reservation, slot
 
+**Request**:
+A townsperson asking for an Appointment, at a random time while the PC is Open to the public; it takes the earliest free open hour at least 2 game hours ahead and within 7 days, or is lost.
+_Avoid_: Booking (the Appointment it makes), call
+
 **Emergency**:
 A Patient who arrives without an Appointment, at any hour.
 _Avoid_: Walk-in, urgent case

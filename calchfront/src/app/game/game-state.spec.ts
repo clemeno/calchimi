@@ -26,6 +26,19 @@ describe('NEW_GAME', () => {
     ])
   })
 
+  it('starts closed to the public, with no Opening hours, Patients or Appointments, and every Reputation at 0', () => {
+    const { bOpenToPublic, openingHours, reputation, patientList, appointmentList, nextRequestAt } = NEW_GAME()
+
+    expect({ bOpenToPublic, openingHours, reputation, patientList, appointmentList, nextRequestAt }).toEqual({
+      bOpenToPublic: false,
+      openingHours: { mon: [], tue: [], wed: [], thu: [], fri: [], sat: [], sun: [] },
+      reputation: { pharmacy: 0, medicine: 0, psychology: 0 },
+      patientList: [],
+      appointmentList: [],
+      nextRequestAt: null,
+    })
+  })
+
   it('installs the Drying rack and the Teapot, free, with every Knowledge at 0', () => {
     const { setupList, knowledge } = NEW_GAME()
 

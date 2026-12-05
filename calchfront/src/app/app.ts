@@ -82,6 +82,12 @@ export class App {
 
   constructor () {
     this.readLayoutMap().catch((error: unknown) => { console.warn('the keyboard layout is unknown: the key labels stay QWERTY', error) })
+    // the wall calendar has no panel: reaching it, or F or Enter facing it, brings out the Smartphone on the Agenda; first, so the sheet never opens for it
+    effect(() => {
+      if (this.game.panelTarget()?.kind === 'calendar') {
+        untracked(() => { this.holdPhone('agenda') })
+      }
+    })
     effect(() => {
       const bSheet = this.bSheet()
       untracked(() => { this.toggleSheet(bSheet) })

@@ -20,7 +20,7 @@ export interface PanelSheetData {
 
 const PLACE_BY_KIND: Partial<Record<string, string>> = { bed: 'Garden', setup: 'Laboratory', parcel: 'Front door', couch: 'Living room' }
 // the kinds with a single object, named by their kind
-const NAME_BY_KIND: Partial<Record<string, string>> = { parcel: 'Parcel', couch: 'Couch' }
+const NAME_BY_KIND: Partial<Record<string, string>> = { parcel: 'Parcel', couch: 'Couch', calendar: 'Calendar' }
 
 /**
  * The name of an object with a panel, as its panel and the prompt show it.

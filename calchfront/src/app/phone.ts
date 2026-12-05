@@ -3,7 +3,8 @@ import type { ElementRef } from '@angular/core'
 import { afterRenderEffect, Component, computed, inject, input, viewChild } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { MatIconModule } from '@angular/material/icon'
-import { BACKGROUND_LIST, SET_BACKGROUND } from './game/background'
+import { AgendaApp } from './agenda-app'
+import { BACKGROUND_LIST } from './game/background'
 import { PLANT_BY_ID, RESOURCE_BY_ID } from './game/plant'
 import { SETUP_BY_ID } from './game/process'
 import { GET_STOCK_NAME } from './game/stock'
@@ -11,6 +12,7 @@ import { REMEDY_BY_ID } from './game/treatment'
 import type { PhoneScreen } from './game.service'
 import { Game } from './game.service'
 import { FORMAT_GAME_DATE, FORMAT_GAME_TIME } from './game-time'
+import { SettingsApp } from './settings-app'
 import { ShopApp } from './shop-app'
 
 // the screen classes (spec #19, HUD and panels): narrow under 600 px wide, short under 480 px high, wide otherwise
@@ -20,6 +22,7 @@ export type ScreenClass = 'narrow' | 'short' | 'wide'
 const APP_LIST: Array<{ screen: PhoneScreen, name: string, icon: string }> = [
   { screen: 'stock', name: 'Stock', icon: 'inventory_2' },
   { screen: 'shop', name: 'Shop', icon: 'storefront' },
+  { screen: 'agenda', name: 'Agenda', icon: 'event' },
   { screen: 'settings', name: 'Settings', icon: 'settings' },
 ]
 // the Stock app's groups, in order; a Seed's id is its plant's, and a Setup is counted until installed
@@ -35,7 +38,7 @@ const FOCUSABLE_SELECTOR = 'button:not([disabled])'
 // the held Smartphone: modal over the scene, which keeps running behind it; the app's keyboard handler drives its keys
 @Component({
   selector: 'app-phone',
-  imports: [CdkTrapFocus, MatButtonModule, MatIconModule, ShopApp],
+  imports: [AgendaApp, CdkTrapFocus, MatButtonModule, MatIconModule, SettingsApp, ShopApp],
   template: `
     <div class="scrim"></div>
     @if (screenClass() === 'wide') {
@@ -77,15 +80,11 @@ const FOCUSABLE_SELECTOR = 'button:not([disabled])'
             @case ('shop') {
               <app-shop-app />
             }
+            @case ('agenda') {
+              <app-agenda-app />
+            }
             @case ('settings') {
-              <h2>Settings</h2>
-              <h3>Background</h3>
-              <div class="swatches">
-                @for (background of backgroundList; track background.id) {
-                  <button type="button" class="swatch" [style.background]="background.gradient" [attr.aria-label]="background.name" [title]="background.name"
-                    [attr.aria-pressed]="background.id === game.state().backgroundId" (click)="setBackground(background.id)"></button>
-                }
-              </div>
+              <app-settings-app />
             }
           }
         </div>
@@ -125,8 +124,8 @@ const FOCUSABLE_SELECTOR = 'button:not([disabled])'
     .nav { flex: none; display: flex; justify-content: space-around; align-items: center; padding: 2px 0 6px; border-top: 1px solid var(--mat-sys-outline-variant); background: var(--mat-sys-surface-container); }
     .wallpaper .nav { background: rgb(0 0 0 / 25%); border: 0; --mat-icon-button-icon-color: white; --mat-button-text-label-text-color: white; }
 
-    .locked, .app, .swatch { border: 0; background: transparent; color: inherit; cursor: pointer; }
-    .locked:focus-visible, .app:focus-visible, .swatch:focus-visible { outline: 2px solid currentcolor; outline-offset: 2px; }
+    .locked, .app { border: 0; background: transparent; color: inherit; cursor: pointer; }
+    .locked:focus-visible, .app:focus-visible { outline: 2px solid currentcolor; outline-offset: 2px; }
     .locked { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 16px; text-shadow: inherit; }
     .clock { font: 300 72px/1 Roboto, sans-serif; }
     .date { font: var(--mat-sys-title-medium); }
@@ -141,9 +140,6 @@ const FOCUSABLE_SELECTOR = 'button:not([disabled])'
     h2 { font: var(--mat-sys-title-large); margin: 8px 16px; }
     h3 { font: var(--mat-sys-label-large); color: var(--mat-sys-on-surface-variant); margin: 12px 16px 4px; }
     .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0; padding: 6px 16px; min-height: 36px; font: var(--mat-sys-body-medium); }
-    .swatches { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px 16px; color: var(--mat-sys-primary); }
-    .swatch { width: 44px; height: 44px; border-radius: 50%; }
-    .swatch[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--mat-sys-surface), 0 0 0 5px var(--mat-sys-primary); }
   `,
 })
 export class Phone {
@@ -154,7 +150,6 @@ export class Phone {
   protected readonly game = inject(Game)
   private readonly device = viewChild.required<ElementRef<HTMLElement>>('device')
   protected readonly appList = APP_LIST
-  protected readonly backgroundList = BACKGROUND_LIST
   protected readonly time = computed(() => FORMAT_GAME_TIME(this.game.clock()))
   protected readonly date = computed(() => FORMAT_GAME_DATE(this.game.clock()))
   protected readonly background = computed(() => BACKGROUND_LIST.find(background => background.id === this.game.state().backgroundId)?.gradient ?? null)
@@ -195,9 +190,5 @@ export class Phone {
 
   protected go (screen: PhoneScreen): void {
     this.game.phoneScreen.set(screen)
-  }
-
-  protected setBackground (backgroundId: string): void {
-    this.game.state.update(state => SET_BACKGROUND({ state, backgroundId }))
   }
 }

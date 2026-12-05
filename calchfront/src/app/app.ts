@@ -154,7 +154,12 @@ export class App {
   }
 
   protected onKeyUp (event: KeyboardEvent): void {
-    this.sceneView().heldCodeSet.delete(event.code)
+    // macOS sends no keyup for a key released while Cmd is down: Cmd's own keyup forgets them all
+    if (event.key === 'Meta') {
+      this.sceneView().heldCodeSet.clear()
+    } else {
+      this.sceneView().heldCodeSet.delete(event.code)
+    }
   }
 
   // a key released while the window had no focus never sends its keyup

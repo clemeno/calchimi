@@ -65,7 +65,7 @@ describe('ADVANCE: booking requests', () => {
     expect(Math.abs(perDay / 6 / factor - 1)).toBeLessThan(0.05)
   })
 
-  it('books basic Patients: a first name, an age from 6 to 80, and an Ailment the PC can name', () => {
+  it('books a Patient from the Patient generator for each Request: named, aged 6 to 80, with an Ailment the PC can name', () => {
     const state = DEEP_FREEZE<GameState>({ ...NEW_GAME(), seed: SEED, bOpenToPublic: true, nextRequestAt: START, openingHours: GET_ALL_WEEK_OPEN() })
     const { patientList } = ADVANCE({ state, now: START + 30 * 24 * HOUR_MS })
 

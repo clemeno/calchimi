@@ -4,7 +4,8 @@ import type { Speciality } from './knowledge'
 export interface Ailment {
   id: string
   name: string
-  speciality: Speciality
+  // physical Ailments go to Medicine, mental and emotional ones to Psychology
+  speciality: Extract<Speciality, 'medicine' | 'psychology'>
   // an acute Ailment can come as an Emergency
   bAcute: boolean
   // Coins a right Treatment pays

@@ -15,6 +15,8 @@ export interface Remedy {
 export interface Technique {
   id: string
   name: string
+  // "Can help with…"
+  ailmentIdList: string[]
 }
 
 const REMEDY_LIST: Remedy[] = [
@@ -131,10 +133,9 @@ const REMEDY_LIST: Remedy[] = [
 
 export const REMEDY_BY_ID: Readonly<Partial<Record<string, Remedy>>> = Object.fromEntries(REMEDY_LIST.map(v => [v.id, v]))
 
-// what each Technique can help with comes with the Psychology Treatments (#34)
-export const TECHNIQUE_BY_ID: Readonly<Partial<Record<string, Technique>>> = Object.fromEntries([
-  { id: 'breathing-exercise', name: 'Breathing exercise' },
-  { id: 'breaking-tasks-into-chunks', name: 'Breaking tasks into chunks' },
-  { id: 'worry-time', name: 'Worry time' },
-  { id: 'sleep-routine', name: 'Sleep routine' },
-].map(v => [v.id, v]))
+export const TECHNIQUE_BY_ID: Readonly<Partial<Record<string, Technique>>> = Object.fromEntries(([
+  { id: 'breathing-exercise', name: 'Breathing exercise', ailmentIdList: ['mild-stress', 'worry'] },
+  { id: 'breaking-tasks-into-chunks', name: 'Breaking tasks into chunks', ailmentIdList: ['mild-stress'] },
+  { id: 'worry-time', name: 'Worry time', ailmentIdList: ['worry'] },
+  { id: 'sleep-routine', name: 'Sleep routine', ailmentIdList: ['trouble-sleeping'] },
+] satisfies Technique[]).map(v => [v.id, v]))

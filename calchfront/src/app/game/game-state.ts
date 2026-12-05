@@ -43,12 +43,22 @@ export interface Parcel {
 
 export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
 
-// a townsperson who booked; the Patient generator (#29) adds the other traits
+export type Sex = 'female' | 'male'
+
+// a townsperson who booked, drawn by the Patient generator (GENERATE_PATIENT)
 export interface Patient {
   // `patient-1`, `patient-2`… in booking order
   id: string
+  // never shown: it picks the first name and whether pregnancy can apply
+  sex: Sex
   firstName: string
+  // 6 to 80
   age: number
+  bPregnant: boolean
+  bDaisyAllergy: boolean
+  // the model's tint, a hue in degrees from 0 to 359
+  tintHue: number
+  // the true Ailment
   ailmentId: string
 }
 

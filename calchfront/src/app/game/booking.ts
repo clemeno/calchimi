@@ -1,8 +1,7 @@
 import type { getRandomValuesFnType } from 'cme-utils'
 import { ARRAY_AVERAGE, GET_RANDOM_INT_BETWEEN, IS_SET } from 'cme-utils'
-import { AILMENT_BY_ID } from './ailment'
-import type { GameState, Patient, Weekday } from './game-state'
-import { GET_LOCK_REASON } from './knowledge'
+import type { GameState, Weekday } from './game-state'
+import { GENERATE_PATIENT } from './patient'
 import { SEEDED_RANDOM } from './seeded-random'
 
 // the weekdays from Monday, as ISO weeks run
@@ -14,10 +13,6 @@ const DAY_MS = 86_400_000
 // a request books an hour starting at least this long after it, and at most this long
 const MIN_AHEAD_MS = 2 * HOUR_MS
 const MAX_AHEAD_MS = 7 * DAY_MS
-const MIN_AGE = 6
-const MAX_AGE = 80
-// shortcut: one list for everyone; the Patient generator (#29) picks the first name by sex
-const FIRST_NAME_LIST = ['Ada', 'Alice', 'Amir', 'Ben', 'Chloé', 'Daniel', 'Elena', 'Farid', 'Grace', 'Hugo', 'Inès', 'Jonas', 'Kenji', 'Lena', 'Malik', 'Nora', 'Oscar', 'Priya', 'Rosa', 'Samuel', 'Tomás', 'Una', 'Victor', 'Yasmin']
 // booking requests per game day at Reputation 0, and the Reputation that adds as many again (spec #19, Reputation and who comes)
 const BASE_REQUEST_COUNT = 6
 const REPUTATION_PER_DOUBLING = 50
@@ -38,18 +33,6 @@ function FIND_FREE_HOUR (_: { state: GameState, requestAt: number, takenSet: Set
   }) ?? null
 }
 
-// a basic Patient: a first name, an age from 6 to 80, and an Ailment the PC can name; the Patient generator (#29) completes it
-function DRAW_PATIENT (_: { state: GameState, getRandomValues: getRandomValuesFnType, id: string }): Patient {
-  const { getRandomValues } = _
-  const ailmentIdList = Object.keys(AILMENT_BY_ID).filter(id => GET_LOCK_REASON({ state: _.state, kind: 'ailment', id }) === '')
-  return {
-    id: _.id,
-    firstName: FIRST_NAME_LIST[GET_RANDOM_INT_BETWEEN({ a: 0, b: FIRST_NAME_LIST.length - 1, getRandomValues })],
-    age: GET_RANDOM_INT_BETWEEN({ a: MIN_AGE, b: MAX_AGE, getRandomValues }),
-    ailmentId: ailmentIdList[GET_RANDOM_INT_BETWEEN({ a: 0, b: ailmentIdList.length - 1, getRandomValues })],
-  }
-}
-
 // the requests due by `now`, at least the first: the work, kept off the frames when none is due
 function BOOK_REQUESTS (_: { state: GameState, now: number }): GameState {
   const random = SEEDED_RANDOM({ seed: _.state.seed })
@@ -60,7 +43,7 @@ function BOOK_REQUESTS (_: { state: GameState, now: number }): GameState {
   while (requestAt <= _.now) {
     const at = FIND_FREE_HOUR({ state: _.state, requestAt, takenSet })
     if (IS_SET(at)) {
-      const patient = DRAW_PATIENT({ state: _.state, getRandomValues: random.getRandomValues, id: `patient-${patientList.length + 1}` })
+      const patient = GENERATE_PATIENT({ state: _.state, id: `patient-${patientList.length + 1}`, getRandomValues: random.getRandomValues })
       patientList.push(patient)
       appointmentList.push({ patientId: patient.id, at })
       takenSet.add(at)

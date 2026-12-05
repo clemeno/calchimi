@@ -1,12 +1,12 @@
 // Drives calchfront in headless Chrome over the DevTools protocol, for the hand checks of the scene and the UI (AGENTS.md, Tests).
 // From calchfront: node scripts/browser.ts <scenario.ts> [--url <a running app>] [--out <screenshot folder>]
 // Without --url it starts its own ng serve on a free port. Chrome and the server are stopped with their child processes
-// when the scenario ends, even when it fails. How to write a scenario: .claude/skills/browser-check/SKILL.md.
+// when the scenario ends, even when it fails or Ctrl+C stops it. How to write a scenario: .claude/skills/browser-check/SKILL.md.
 import { spawn, spawnSync } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
+import { constants, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -24,7 +24,7 @@ export interface BrowserPage {
   scene: string
   // runs an expression in the page and returns its value as JSON; awaits a promise; an exception rejects
   evaluate: (v: string) => Promise<unknown>
-  // polls an expression until it is truthy; an exception while polling counts as falsy
+  // polls an expression until it is truthy; a page exception while polling counts as falsy, a dead Chrome throws
   waitFor: (_: { expression: string, timeoutMs?: number }) => Promise<void>
   wait: (v: number) => Promise<void>
   // saves a PNG of the viewport, prints its path and returns it
@@ -79,6 +79,7 @@ const TAP_MS = 50
 const KEY_HOLD_MS = 50
 const DEVICE_SETTLE_MS = 500
 const SERVER_LOG_TAIL = 4000
+const CONNECTION_LOST = 'the DevTools connection closed: Chrome has exited'
 const SCENE = "ng.getComponent(document.querySelector('app-scene-view'))"
 const BUTTONS: Record<MouseButton | 'none', number> = { none: 0, left: 1, right: 2 }
 const VIRTUAL_KEY_CODE: Partial<Record<string, number>> = { Escape: 27, Enter: 13, Space: 32, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }
@@ -171,10 +172,22 @@ async function START_SERVER (_: { childList: ChildProcess[] }): Promise<string> 
   _.childList.push(child)
   let log = ''
   for (const stream of [child.stdout, child.stderr]) {
-    stream.on('data', (chunk: Buffer) => { log = (log + chunk.toString()).slice(-SERVER_LOG_TAIL) })
+    stream.on('data', (chunk: Buffer) => { log = (log + TO_STRING(chunk)).slice(-SERVER_LOG_TAIL) })
   }
+  let exitText = ''
+  // 'close' comes after the output ends, so the log printed below is complete
+  child.on('close', () => { exitText = TO_STRING(child.exitCode ?? child.signalCode) })
   try {
-    await POLL({ label: `ng serve on ${url}`, timeoutMs: SERVER_TIMEOUT_MS, test: async () => await fetch(url).then(response => response.ok, () => false) })
+    await POLL({
+      label: `ng serve on ${url}`,
+      timeoutMs: SERVER_TIMEOUT_MS,
+      test: async () => {
+        if (exitText !== '') {
+          throw new Error(`ng serve exited (${exitText}) before serving ${url}`)
+        }
+        return await fetch(url).then(response => response.ok, () => false)
+      },
+    })
   } catch (error) {
     console.error(log)
     throw error
@@ -222,13 +235,26 @@ async function CONNECT (v: string): Promise<{ socket: WebSocket, send: BrowserPa
     const message = JSON.parse(TO_STRING(event.data)) as CdpMessage
     LOG_PAGE_PROBLEM(message)
     const waiter = IS_SET(message.id) ? pending.get(message.id) : undefined
+    if (IS_SET(message.id)) {
+      pending.delete(message.id)
+    }
     if (IS_SET(waiter) && IS_SET(message.error)) {
       waiter.reject(new Error(message.error.message))
     } else if (IS_SET(waiter)) {
       waiter.resolve(message.result)
     }
   })
+  // a dead Chrome sends no reply: fail every command still waiting, and every later one
+  socket.addEventListener('close', () => {
+    for (const waiter of pending.values()) {
+      waiter.reject(new Error(CONNECTION_LOST))
+    }
+    pending.clear()
+  })
   async function send (_: { method: string, params?: object }): Promise<unknown> {
+    if (socket.readyState !== WebSocket.OPEN) {
+      throw new Error(CONNECTION_LOST)
+    }
     lastId += 1
     const waiter = Promise.withResolvers<unknown>()
     pending.set(lastId, waiter)
@@ -277,7 +303,16 @@ function OPEN_PAGE (_: { send: BrowserPage['send'], outDir: string }): BrowserPa
     scene: SCENE,
     evaluate,
     async waitFor (_) {
-      await POLL({ label: _.expression, timeoutMs: _.timeoutMs ?? WAIT_FOR_TIMEOUT_MS, test: async () => await evaluate(`!!(${_.expression})`).then(value => value === true, () => false) })
+      // a page exception, or a page still navigating, counts as falsy; a dead Chrome does not
+      async function test (): Promise<boolean> {
+        return await evaluate(`!!(${_.expression})`).then(value => value === true, (error: unknown) => {
+          if (error instanceof Error && error.message === CONNECTION_LOST) {
+            throw error
+          }
+          return false
+        })
+      }
+      await POLL({ label: _.expression, timeoutMs: _.timeoutMs ?? WAIT_FOR_TIMEOUT_MS, test })
     },
     async wait (v) {
       await WAIT_MS(v)
@@ -362,6 +397,26 @@ async function MAIN (): Promise<void> {
   const childList: ChildProcess[] = []
   const profileDir = mkdtempSync(join(tmpdir(), 'calch-chrome-'))
   let socket: WebSocket | undefined
+  // runs once, however the run ends; its own failure is logged, so the exit code stays the scenario's
+  function cleanUp (): void {
+    socket?.close()
+    for (const child of childList) {
+      STOP_TREE(child)
+    }
+    try {
+      rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    } catch (error) {
+      console.error('cannot remove the Chrome profile', profileDir, error)
+    }
+  }
+  // on POSIX the children lead their own process groups, so Ctrl+C reaches only Node: stop them here
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(signal, () => {
+      console.error(`${signal}: stopping Chrome and ng serve`)
+      cleanUp()
+      process.exit(128 + constants.signals[signal])
+    })
+  }
   try {
     const scenario = await import(pathToFileURL(resolve(scenarioPath)).href) as { default: (v: BrowserPage) => Promise<void> }
     const url = values.url ?? await START_SERVER({ childList })
@@ -371,15 +426,14 @@ async function MAIN (): Promise<void> {
     for (const method of ['Runtime.enable', 'Log.enable', 'Page.enable']) {
       await page.send({ method })
     }
-    await page.send({ method: 'Page.navigate', params: { url } })
+    const navigation = await page.send({ method: 'Page.navigate', params: { url } }) as { errorText?: string }
+    if (IS_SET(navigation.errorText)) {
+      throw new Error(`cannot open ${url}: ${navigation.errorText}`)
+    }
     await page.waitFor({ expression: "document.readyState === 'complete'" })
     await scenario.default(page)
   } finally {
-    socket?.close()
-    for (const child of childList) {
-      STOP_TREE(child)
-    }
-    rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    cleanUp()
   }
 }
 

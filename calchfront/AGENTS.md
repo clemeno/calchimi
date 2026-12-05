@@ -13,7 +13,7 @@ Run `npm run check` (lint, the scripts' typecheck, tests once, build) after ever
 - `src/app/scene-view.ts`: the one component owning the canvas and the render loop, which calls `game.tick` every frame (ADR 0001). It also owns the camera and the cutaway, the navmesh (recast, loaded through a dynamic `import()`), the PC and its head look, and the pointer input. It never runs game rules: a click on a mesh only sets `game.panelTarget`.
 - `src/app/plot.ts`: `BUILD_PLOT()` builds the Plot from primitive shapes, and hands the scene the house's footprint, roof and walls (with what hangs on each) for the cutaway. Every clickable mesh carries `userData = { kind, id }`.
 - `src/app/app.ts`: the app's one keyboard handler, which runs the spec's Esc order. Later features add their keys and Esc steps there, not in new listeners.
-- `public/models/`: served GLB files, outside the bundle. `Mage.glb` (the PC) comes from [KayKit Adventurers 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0), CC0.
+- `public/models/`: served GLB files, outside the bundle. `Mage.glb` (the PC) comes from [KayKit Adventurers 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0), CC0, with the hat's brim halved: each `Mage_Hat` vertex past 0.56 from the hat's axis moved radially to `0.56 + (r − 0.56) / 2`, its normal adjusted to match.
 
 ## Conventions
 

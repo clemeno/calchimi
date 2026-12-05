@@ -3,12 +3,13 @@ import type { NavMesh, NavMeshQuery, Vector3 as NavPoint } from '@recast-navigat
 import CameraControls from 'camera-controls'
 import { IS_SET } from 'cme-utils'
 import type { AnimationAction, Object3D } from 'three'
-import { AnimationClip, AnimationMixer, Box3, BoxGeometry, Euler, Group, MathUtils, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Quaternion, Ray, Raycaster, Scene, SkinnedMesh, Sphere, Spherical, Texture, Vector2, Vector3, Vector4, WebGLRenderer } from 'three'
+import { AnimationClip, AnimationMixer, Box3, Euler, Group, MathUtils, Matrix4, Mesh, PerspectiveCamera, Quaternion, Ray, Raycaster, Scene, SkinnedMesh, Sphere, Spherical, Texture, Vector2, Vector3, Vector4, WebGLRenderer } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { GrowthStage } from './game/bed'
 import { GET_BED_GROWTH } from './game/bed'
 import type { PanelTarget } from './game.service'
 import { Game, PANEL_KIND_LIST } from './game.service'
+import { BUILD_HOLSTER } from './holster'
 import { BUILD_PATIENT_VIEW } from './patient-view'
 import type { Thing } from './plot'
 import { BUILD_PLOT } from './plot'
@@ -23,18 +24,6 @@ const BACK_CODE_LIST = ['KeyS', 'ArrowDown']
 const LEFT_CODE_LIST = ['KeyA', 'ArrowLeft']
 const RIGHT_CODE_LIST = ['KeyD', 'ArrowRight']
 export const MOVE_CODE_LIST = [...FORWARD_CODE_LIST, ...BACK_CODE_LIST, ...LEFT_CODE_LIST, ...RIGHT_CODE_LIST]
-
-// the Smartphone in its see-through holster at the front of the right hip, clear of the hanging arm, in the Mage's units (before its scale), sized to its big-headed build
-function BUILD_HOLSTER (): Group {
-  const holster = new Group()
-  const phone = new Mesh(new BoxGeometry(0.17, 0.3, 0.035), new MeshStandardMaterial({ color: 0x15161a, roughness: 0.35 }))
-  const sleeve = new Mesh(new BoxGeometry(0.21, 0.24, 0.07), new MeshStandardMaterial({ color: 0xd8e4ec, roughness: 0.2, transparent: true, opacity: 0.4, depthWrite: false }))
-  phone.position.y = 0.04
-  holster.add(phone, sleeve)
-  holster.position.set(-0.36, 0.2, 0.2)
-  holster.rotation.y = -Math.PI / 4
-  return holster
-}
 
 // the camera and input values (spec #19, Camera and input), settled on the prototype/camera-feel branch
 const DEG = MathUtils.DEG2RAD
@@ -141,6 +130,8 @@ export class SceneView {
   private readonly stepWorldTime = BUILD_WORLD_TIME({ scene: this.scene, plot: this.plot })
   // the waiting Patients, walking in and waiting at their spots
   private readonly patientView = BUILD_PATIENT_VIEW({ scene: this.scene, plot: this.plot })
+  // the Smartphone at the belt, hung on the Mage once loaded
+  private readonly holster = BUILD_HOLSTER()
   // the PC's position and facing: view state, never saved; the Mage model joins it once loaded
   private readonly pc = new Group()
   private yaw = Math.PI
@@ -359,7 +350,7 @@ export class SceneView {
     if (!IS_SET(head) || !IS_SET(neck) || !IS_SET(hips)) {
       throw new Error('Mage.glb lacks its head or hips bone')
     }
-    hips.add(BUILD_HOLSTER())
+    hips.add(this.holster.group)
     for (const name of HIDDEN_NODE_LIST) {
       const node = mage.getObjectByName(name)
       if (IS_SET(node)) {
@@ -481,6 +472,7 @@ export class SceneView {
     this.stepSetups()
     this.plot.parcel.visible = this.game.state().parcelList.length > 0
     this.patientView.step({ state: this.game.state(), dt })
+    this.holster.step({ notificationCount: this.game.state().notificationCount, bUnread: this.game.unreadCount() > 0, dt })
     this.stepWorldTime(this.game.now)
     // the camera follows without lag; its own smoothing only eases orbit and zoom
     controls.moveTo(pc.position.x, pc.position.y + TARGET_HEIGHT, pc.position.z, false)

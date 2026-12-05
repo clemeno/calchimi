@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core'
+import { Component, computed, DestroyRef, inject } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { MatButtonToggleModule } from '@angular/material/button-toggle'
 import { MatIconModule } from '@angular/material/icon'
@@ -9,8 +9,6 @@ import { CHECKOUT, CHECKOUT_BLOCKER, GET_BUY_REASON, GET_CART_TOTAL, PRICE_BY_ID
 import { GET_STOCK_NAME } from './game/stock'
 import { Game } from './game.service'
 import { FORMAT_GAME_DURATION, FORMAT_GAME_TIME } from './game-time'
-
-type ShopTab = 'seeds' | 'setups' | 'orders'
 
 const SEED_ID_LIST = Object.keys(PLANT_BY_ID).filter(id => IS_SET(PRICE_BY_ID[id]))
 const SETUP_ID_LIST = Object.keys(SETUP_BY_ID).filter(id => IS_SET(PRICE_BY_ID[id]))
@@ -85,7 +83,7 @@ function CONTENTS_TEXT (v: Record<string, number>): string {
 })
 export class ShopApp {
   private readonly game = inject(Game)
-  protected readonly tab = signal<ShopTab>('seeds')
+  protected readonly tab = this.game.shopTab
   protected readonly coins = computed(() => this.game.state().coins)
   protected readonly total = computed(() => GET_CART_TOTAL(this.game.cart()))
   protected readonly payBlocker = computed(() => CHECKOUT_BLOCKER({ state: this.game.state(), now: this.game.clock(), cart: this.game.cart() }))
@@ -102,6 +100,11 @@ export class ShopApp {
     time: FORMAT_GAME_TIME(order.arrivesAt),
     left: FORMAT_GAME_DURATION(order.arrivesAt - this.game.clock()),
   })))
+
+  constructor () {
+    // the next opening starts on Seeds again
+    inject(DestroyRef).onDestroy(() => { this.game.shopTab.set('seeds') })
+  }
 
   // a line at 0 leaves the cart
   protected add (_: { itemId: string, step: number }): void {

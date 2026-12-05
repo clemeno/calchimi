@@ -17,7 +17,7 @@
         <span>{{ prompt.name }}</span>
       </button>
     }
-    <button mat-fab type="button" class="phone-button" aria-label="Smartphone" [title]="'Smartphone (' + keyLabel('KeyQ') + ')'" (click)="togglePhone()"><mat-icon>smartphone</mat-icon></button>
+    <button mat-fab type="button" class="phone-button" [attr.aria-label]="'Smartphone, ' + game.unreadCount() + ' unread'" [title]="'Smartphone (' + keyLabel('KeyQ') + ')'" [matBadge]="game.unreadCount()" [matBadgeHidden]="game.unreadCount() === 0" (click)="togglePhone()"><mat-icon>smartphone</mat-icon></button>
   </mat-sidenav-content>
 </mat-sidenav-container>
 @if (game.phoneScreen() !== 'holstered') {

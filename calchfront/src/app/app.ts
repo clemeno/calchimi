@@ -3,6 +3,7 @@ import { Component, computed, effect, inject, signal, untracked, viewChild } fro
 import { toSignal } from '@angular/core/rxjs-interop'
 import type { MatBottomSheetRef } from '@angular/material/bottom-sheet'
 import { MatBottomSheet } from '@angular/material/bottom-sheet'
+import { MatBadgeModule } from '@angular/material/badge'
 import { MatButtonModule } from '@angular/material/button'
 import { MatIconModule } from '@angular/material/icon'
 import { MatSidenavModule } from '@angular/material/sidenav'
@@ -41,7 +42,7 @@ function SCREEN_CLASS (_: { bNarrow: boolean, bShort: boolean }): ScreenClass {
 }
 
 @Component({
-  imports: [MatButtonModule, MatIconModule, MatSidenavModule, Panel, Phone, SceneView],
+  imports: [MatBadgeModule, MatButtonModule, MatIconModule, MatSidenavModule, Panel, Phone, SceneView],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',

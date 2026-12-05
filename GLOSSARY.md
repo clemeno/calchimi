@@ -208,7 +208,7 @@ The phone the PC carries in a transparent holster at the belt, holding the apps 
 _Avoid_: Mobile, cell phone, device
 
 **Notification**:
-A message on the Smartphone about an Appointment, an Emergency, a Parcel, an unlock or a new Rank title; unread until the player opens it.
+A message on the Smartphone about an Appointment, an Emergency, a Parcel, an unlock or a new Rank title; unread until the player selects it, then dimmed until removed.
 _Avoid_: Alert, message
 
 **Agenda**:

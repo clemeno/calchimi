@@ -1,8 +1,10 @@
 import { CdkTrapFocus } from '@angular/cdk/a11y'
 import type { ElementRef } from '@angular/core'
 import { afterRenderEffect, Component, computed, inject, input, viewChild } from '@angular/core'
+import { MatBadgeModule } from '@angular/material/badge'
 import { MatButtonModule } from '@angular/material/button'
 import { MatIconModule } from '@angular/material/icon'
+import { IS_SET } from 'cme-utils'
 import { AgendaApp } from './agenda-app'
 import { BACKGROUND_LIST } from './game/background'
 import { PLANT_BY_ID, RESOURCE_BY_ID } from './game/plant'
@@ -12,6 +14,7 @@ import { REMEDY_BY_ID } from './game/treatment'
 import type { PhoneScreen } from './game.service'
 import { Game } from './game.service'
 import { FORMAT_GAME_DATE, FORMAT_GAME_TIME } from './game-time'
+import { GET_NOTIFICATION_LINE_LIST, NotificationDrawer } from './notification-drawer'
 import { SettingsApp } from './settings-app'
 import { ShopApp } from './shop-app'
 
@@ -34,28 +37,41 @@ const STOCK_KIND_LIST = [
 ]
 // everything in the phone that takes the focus is a button
 const FOCUSABLE_SELECTOR = 'button:not([disabled])'
+// px down the screen that make a drag from the status bar a swipe
+const SWIPE_PX = 24
 
 // the held Smartphone: modal over the scene, which keeps running behind it; the app's keyboard handler drives its keys
 @Component({
   selector: 'app-phone',
-  imports: [AgendaApp, CdkTrapFocus, MatButtonModule, MatIconModule, SettingsApp, ShopApp],
+  imports: [AgendaApp, CdkTrapFocus, MatBadgeModule, MatButtonModule, MatIconModule, NotificationDrawer, SettingsApp, ShopApp],
   template: `
     <div class="scrim"></div>
     @if (screenClass() === 'wide') {
-      <button mat-fab type="button" class="toggle" aria-label="Put the Smartphone away" [title]="'Put away (' + toggleKey() + ')'" (click)="go('holstered')"><mat-icon>smartphone</mat-icon></button>
+      <button mat-fab type="button" class="toggle" aria-label="Put the Smartphone away" [title]="'Put away (' + toggleKey() + ')'" [matBadge]="game.unreadCount()" [matBadgeHidden]="game.unreadCount() === 0" (click)="go('holstered')"><mat-icon>smartphone</mat-icon></button>
     }
     <div #device class="device" [class]="screenClass()" cdkTrapFocus>
       <div class="screen" [class.wallpaper]="bWallpaper()" [style.background]="bWallpaper() ? background() : null">
-        <div class="status">
+        <!-- the drawer's handle, unlocked: a tap, a swipe down, or Select on it as the topmost focus stop -->
+        <button type="button" class="status" [disabled]="!bDrawerReachable()" [attr.aria-label]="'Notifications, ' + game.unreadCount() + ' unread'" title="Notifications" (click)="go('drawer')" (pointerdown)="onStatusDown($event)" (pointerup)="onStatusUp($event)">
           <span>{{ time() }}</span>
-          <span class="icons"><mat-icon>signal_cellular_alt</mat-icon><mat-icon>battery_5_bar</mat-icon></span>
-        </div>
+          <span class="icons">
+            @if (game.unreadCount() > 0) {
+              <mat-icon>notifications</mat-icon><span class="count">{{ game.unreadCount() }}</span>
+            }
+            <mat-icon>signal_cellular_alt</mat-icon><mat-icon>battery_5_bar</mat-icon>
+          </span>
+        </button>
         <div class="content">
           @switch (game.phoneScreen()) {
             @case ('locked') {
               <button type="button" class="locked" (click)="go('home')">
                 <span class="clock">{{ time() }}</span>
                 <span class="date">{{ date() }}</span>
+                <span class="unread">
+                  @for (line of unreadLineList(); track line.id) {
+                    <span class="notification"><mat-icon>{{ line.icon }}</mat-icon><span><b>{{ line.title }}</b><small>{{ line.detail }}</small></span><small>{{ line.when }}</small></span>
+                  }
+                </span>
                 <span class="hint">Tap to unlock</span>
               </button>
             }
@@ -65,6 +81,9 @@ const FOCUSABLE_SELECTOR = 'button:not([disabled])'
                   <button type="button" class="app" (click)="go(app.screen)"><span class="icon"><mat-icon>{{ app.icon }}</mat-icon></span>{{ app.name }}</button>
                 }
               </div>
+            }
+            @case ('drawer') {
+              <app-notification-drawer />
             }
             @case ('stock') {
               <h2>Stock</h2>
@@ -117,7 +136,10 @@ const FOCUSABLE_SELECTOR = 'button:not([disabled])'
 
     .screen { width: 100%; height: 100%; border-radius: 34px; overflow: hidden; display: flex; flex-direction: column; background: var(--mat-sys-surface); box-sizing: border-box; }
     .wallpaper { color: white; text-shadow: 0 1px 3px rgb(0 0 0 / 40%); }
-    .status { display: flex; justify-content: space-between; align-items: center; padding: 10px 22px 6px; font: var(--mat-sys-label-large); flex: none; }
+    .status { display: flex; justify-content: space-between; align-items: center; padding: 10px 22px 6px; font: var(--mat-sys-label-large); flex: none; border: 0; background: transparent; color: inherit; text-shadow: inherit; cursor: pointer; touch-action: none; }
+    .status:disabled { cursor: default; }
+    .status:focus-visible { outline: 2px solid currentcolor; outline-offset: -2px; }
+    .count { margin: 0 6px 0 2px; }
     .icons { display: flex; gap: 4px; align-items: center; }
     .icons mat-icon { font-size: 16px; width: 16px; height: 16px; }
     .content { flex: 1; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; }
@@ -130,6 +152,10 @@ const FOCUSABLE_SELECTOR = 'button:not([disabled])'
     .clock { font: 300 72px/1 Roboto, sans-serif; }
     .date { font: var(--mat-sys-title-medium); }
     .hint { margin-top: auto; opacity: 0.8; font: var(--mat-sys-label-medium); }
+    .unread { align-self: stretch; display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+    .notification { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 16px; background: rgb(0 0 0 / 30%); text-align: start; font: var(--mat-sys-body-medium); }
+    .notification > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .notification small { opacity: 0.85; font: var(--mat-sys-body-small); }
 
     .home { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 16px 8px; padding: 24px 16px; }
     /* sideways, the apps sit in one row */
@@ -154,6 +180,11 @@ export class Phone {
   protected readonly date = computed(() => FORMAT_GAME_DATE(this.game.clock()))
   protected readonly background = computed(() => BACKGROUND_LIST.find(background => background.id === this.game.state().backgroundId)?.gradient ?? null)
   protected readonly bWallpaper = computed(() => ['locked', 'home'].includes(this.game.phoneScreen()))
+  // the status bar opens the drawer once unlocked
+  protected readonly bDrawerReachable = computed(() => !['locked', 'drawer'].includes(this.game.phoneScreen()))
+  protected readonly unreadLineList = computed(() => GET_NOTIFICATION_LINE_LIST({ state: this.game.state(), now: this.game.clock() }).filter(line => !line.bRead))
+  // where a drag on the status bar began, null when none is
+  private swipeFromY: number | null = null
   protected readonly stockGroupList = computed(() => {
     const { stock } = this.game.state()
     return STOCK_KIND_LIST
@@ -162,12 +193,14 @@ export class Phone {
   })
 
   constructor () {
-    // each new screen takes the focus, so the movement keys and Tab start inside the phone
+    // each new screen takes the focus, on its content before the status bar, so the movement keys and Tab start inside the phone
     afterRenderEffect(() => {
       this.game.phoneScreen()
       const device = this.device().nativeElement
-      if (!device.contains(document.activeElement)) {
-        device.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus()
+      const focused = document.activeElement
+      // the status bar disables itself once it opened the drawer
+      if (!device.contains(focused) || !(focused?.matches(FOCUSABLE_SELECTOR) ?? false)) {
+        (device.querySelector<HTMLElement>(`.content ${FOCUSABLE_SELECTOR}`) ?? device.querySelector<HTMLElement>(FOCUSABLE_SELECTOR))?.focus()
       }
     })
   }
@@ -186,6 +219,22 @@ export class Phone {
     if (focused instanceof HTMLElement && this.device().nativeElement.contains(focused)) {
       focused.click()
     }
+  }
+
+  // a drag that leaves the status bar still ends on it
+  protected onStatusDown (event: PointerEvent): void {
+    this.swipeFromY = event.clientY
+    if (event.currentTarget instanceof Element) {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }
+  }
+
+  // a swipe down opens the drawer: a finger's drag fires no click
+  protected onStatusUp (event: PointerEvent): void {
+    if (this.bDrawerReachable() && IS_SET(this.swipeFromY) && event.clientY - this.swipeFromY > SWIPE_PX) {
+      this.go('drawer')
+    }
+    this.swipeFromY = null
   }
 
   protected go (screen: PhoneScreen): void {

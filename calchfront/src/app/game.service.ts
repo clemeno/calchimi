@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core'
+import { computed, Injectable, signal } from '@angular/core'
 import { ADVANCE } from './game/advance'
 import type { GameState } from './game/game-state'
 import { NEW_GAME } from './game/game-state'
@@ -23,7 +23,10 @@ export interface PanelTarget {
 export const PANEL_KIND_LIST = ['bed', 'setup', 'parcel', 'couch', 'calendar', 'patient']
 
 // where the Smartphone is: at the belt, or held on one of its screens (spec #19, Smartphone behavior)
-export type PhoneScreen = 'holstered' | 'locked' | 'home' | 'stock' | 'shop' | 'agenda' | 'settings'
+export type PhoneScreen = 'holstered' | 'locked' | 'home' | 'drawer' | 'stock' | 'shop' | 'agenda' | 'settings'
+
+// the Shop's tabs (spec #19, Smartphone behavior)
+export type ShopTab = 'seeds' | 'setups' | 'orders'
 
 // holds the game state for Angular and drives game time from the scene's render loop (ADR 0002)
 @Injectable({ providedIn: 'root' })
@@ -40,6 +43,10 @@ export class Game {
   readonly phoneScreen = signal<PhoneScreen>('holstered')
   // the Shop's cart, counts by Seed or Setup id: UI state, never saved, kept while the phone is away
   readonly cart = signal<Record<string, number>>({})
+  // the Shop's tab: UI state, never saved; Seeds each time the Shop opens, unless a Parcel's Notification opens it on Orders
+  readonly shopTab = signal<ShopTab>('seeds')
+  // the corner button's badge, the status bar's count and the LED
+  readonly unreadCount = computed(() => this.state().notificationList.filter(notification => !notification.bRead).length)
   // the screen is black while the PC Sleeps: UI state, never saved
   readonly bAsleep = signal(false)
 

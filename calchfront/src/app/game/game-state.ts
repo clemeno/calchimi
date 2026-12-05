@@ -74,6 +74,21 @@ export interface Appointment {
   bArrived: boolean
 }
 
+// what a Notification tells (spec #19, Notifications); Emergencies, unlocks and Rank titles join with their tickets
+export type NotificationKind = 'appointment-booked' | 'patient-arrived' | 'parcel-delivered'
+
+// a message on the Smartphone: unread until selected, then dimmed until removed
+export interface Notification {
+  // `notification-1`, `notification-2`… in the order made
+  id: string
+  kind: NotificationKind
+  // when it came, game milliseconds
+  at: number
+  bRead: boolean
+  // the Appointment's Patient; null for a Parcel
+  patientId: string | null
+}
+
 // everything the game keeps, and nothing else: one plain JSON-serializable object (ADR 0002)
 export interface GameState {
   // game milliseconds since the Unix epoch, read in UTC (ADR 0003)
@@ -106,6 +121,10 @@ export interface GameState {
   waitingPatientIdList: string[]
   // game milliseconds of the next booking request; null while closed to the public
   nextRequestAt: number | null
+  // oldest first
+  notificationList: Notification[]
+  // every Notification ever made, removed ones included: the next is `notification-${notificationCount + 1}`
+  notificationCount: number
 }
 
 const START_NOW = Date.UTC(2027, 0, 1, 8)
@@ -147,5 +166,7 @@ export function NEW_GAME (): GameState {
     appointmentList: [],
     waitingPatientIdList: [],
     nextRequestAt: null,
+    notificationList: [],
+    notificationCount: 0,
   }
 }

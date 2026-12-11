@@ -8,11 +8,11 @@ import { FORMAT_GAME_DATE, FORMAT_GAME_DAY, FORMAT_GAME_TIME } from './game-time
 interface AgendaDay {
   date: string
   name: string
-  // 'Ada, 34'
+  // 'Ada, 34', and ' · Emergency' for one
   entryList: Array<{ at: number, time: string, patientText: string, bDone: boolean }>
 }
 
-// the Smartphone's Agenda, read-only: the Appointments day by day, an Appointment done once its Patient has come and left (spec #19, Smartphone behavior);
+// the Smartphone's Agenda, read-only: the Appointments and the Emergencies come day by day, an Appointment done once its Patient has come and left (spec #19, Smartphone behavior);
 // never the Ailment, which is for the PC to find
 @Component({
   selector: 'app-agenda-app',
@@ -21,7 +21,7 @@ interface AgendaDay {
     <h2>Agenda</h2>
     @for (day of dayList(); track day.date) {
       <h3 [class.from-today]="day.date === fromTodayDate()">{{ day.name }}</h3>
-      @for (entry of day.entryList; track entry.at) {
+      @for (entry of day.entryList; track $index) {
         <div class="row" [class.done]="entry.bDone">
           <span class="time">{{ entry.time }}</span>
           <span class="patient">{{ entry.patientText }}</span>
@@ -58,7 +58,7 @@ export class AgendaApp {
     for (const appointment of [...appointmentList].sort(SORT_OBJECTS({ on: (v: Appointment) => v.at, bPureNumeric: true }))) {
       const date = FORMAT_GAME_DATE(appointment.at)
       const patient = patientById.get(appointment.patientId)
-      const entry = { at: appointment.at, time: FORMAT_GAME_TIME(appointment.at), patientText: `${patient?.firstName ?? '?'}, ${patient?.age ?? '?'}`, bDone: appointment.bArrived && !underWayList.includes(appointment) }
+      const entry = { at: appointment.at, time: FORMAT_GAME_TIME(appointment.at), patientText: `${patient?.firstName ?? '?'}, ${patient?.age ?? '?'}${appointment.bEmergency ? ' · Emergency' : ''}`, bDone: appointment.bArrived && !underWayList.includes(appointment) }
       const last = dayList.at(-1)
       if (last?.date === date) {
         last.entryList.push(entry)

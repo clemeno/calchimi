@@ -1,6 +1,7 @@
 import { IS_SET } from 'cme-utils'
 import { ADVANCE } from './advance'
 import { GET_BED_GROWTH } from './bed'
+import { GET_EMERGENCY_DUE_AT } from './booking'
 import type { GameState } from './game-state'
 
 // Sleep on the Couch (spec #19, Time): the only way to skip game time
@@ -10,13 +11,17 @@ const DAY_HOUR_COUNT = 24
 // how far ahead Sleep can go
 const MAX_SLEEP_MS = DAY_HOUR_COUNT * HOUR_MS
 
-// sleeps from `now` to `until` a booking request at a time: a request on the way may book an hour before `until`, and the first arrival ends the Sleep
-function SLEEP_REQUEST_BY_REQUEST (_: { state: GameState, now: number, until: number }): GameState {
+// sleeps from `now` to `until` a booking request or an Emergency at a time: a request on the way may book an hour before `until`,
+// and the first arrival ends the Sleep, an Emergency's at its step
+function SLEEP_STEP_BY_STEP (_: { state: GameState, now: number, until: number }): GameState {
   const { state } = _
   const wakeAt = Math.min(_.until, ...state.appointmentList.flatMap(appointment => !appointment.bArrived && appointment.at > _.now ? [appointment.at] : []))
-  const requestAt = state.nextRequestAt ?? wakeAt
+  const stepAt = Math.min(state.nextRequestAt ?? wakeAt, GET_EMERGENCY_DUE_AT({ state }) ?? wakeAt)
+  const stepped = stepAt < wakeAt ? ADVANCE({ state, now: stepAt }) : null
 
-  return requestAt < wakeAt ? SLEEP_REQUEST_BY_REQUEST({ ..._, state: ADVANCE({ state, now: requestAt }), until: wakeAt }) : { ...ADVANCE({ state, now: wakeAt }), now: wakeAt }
+  return !IS_SET(stepped)
+    ? { ...ADVANCE({ state, now: wakeAt }), now: wakeAt }
+    : stepped.consultationList.length > 0 ? { ...stepped, now: stepAt } : SLEEP_STEP_BY_STEP({ ..._, state: stepped, until: wakeAt })
 }
 
 /**
@@ -39,7 +44,7 @@ export function SLEEP_BLOCKER (_: { state: GameState, now: number, until: number
 
 /**
  * Sleeps until a time: `now` jumps there, and ADVANCE applies everything due on the way, in time order. A Parcel doesn't wake the PC;
- * a Patient arriving does, even one booked during the Sleep: it ends at their arrival, and they wait.
+ * a Patient arriving does, even one booked during the Sleep or an Emergency: it ends at their arrival, and they wait.
  * @param _ - The state, the time and when to wake
  * @param _.state - The current state, never mutated
  * @param _.now - The game time, in game milliseconds
@@ -51,7 +56,7 @@ export function SLEEP_BLOCKER (_: { state: GameState, now: number, until: number
  * ```
  */
 export function SLEEP (_: { state: GameState, now: number, until: number }): GameState {
-  return SLEEP_BLOCKER(_) === '' ? SLEEP_REQUEST_BY_REQUEST(_) : _.state
+  return SLEEP_BLOCKER(_) === '' ? SLEEP_STEP_BY_STEP(_) : _.state
 }
 
 /**

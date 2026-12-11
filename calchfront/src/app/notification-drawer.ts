@@ -24,6 +24,7 @@ export interface NotificationLine {
 const LOOK_BY_KIND: Record<NotificationKind, { icon: string, screen: PhoneScreen, text: (_: { name: string, at: number }) => [string, string] }> = {
   'appointment-booked': { icon: 'event_available', screen: 'agenda', text: _ => ['Appointment booked', `${_.name}, ${FORMAT_GAME_DAY(_.at)} at ${FORMAT_GAME_TIME(_.at)}`] },
   'patient-arrived': { icon: 'directions_walk', screen: 'agenda', text: _ => [`${_.name} has arrived`, 'Waiting in the Consultation room'] },
+  'emergency-arrived': { icon: 'emergency', screen: 'agenda', text: _ => [`Emergency: ${_.name} has arrived`, 'Waiting in the Consultation room'] },
   // the Shop, on its Orders tab
   'parcel-delivered': { icon: 'local_shipping', screen: 'shop', text: () => ['Parcel delivered', 'At the front door'] },
 }

@@ -38,7 +38,7 @@ function SIGNED (v: number): string {
   template: `
     @if (patient(); as patient) {
       <div class="card">
-        <p><b>{{ patient.firstName }}, {{ patient.age }}</b><small>Appointment {{ appointmentTime() }} · visit {{ visitNumber() }}</small></p>
+        <p><b>{{ patient.firstName }}, {{ patient.age }}</b><small>{{ arrivalText() }} · visit {{ visitNumber() }}</small></p>
         @if (pastList().length > 0) {
           <button mat-icon-button type="button" aria-label="Past Consultations" [attr.aria-expanded]="bHistory()" (click)="bHistory.set(!bHistory())"><mat-icon>history</mat-icon></button>
         }
@@ -206,7 +206,13 @@ export class PatientPanel {
 
   // folded again for each Patient: the panel stays when another Patient is picked
   protected readonly bHistory = linkedSignal({ source: this.patientId, computation: () => false })
-  protected readonly appointmentTime = computed(() => { const at = this.arrivedList().at(-1)?.at; return IS_SET(at) ? FORMAT_GAME_TIME(at) : '' })
+
+  // 'Appointment 10:00', or 'Emergency'
+  protected readonly arrivalText = computed(() => {
+    const appointment = this.arrivedList().at(-1)
+    return appointment?.bEmergency === true ? 'Emergency' : `Appointment ${IS_SET(appointment) ? FORMAT_GAME_TIME(appointment.at) : ''}`
+  })
+
   protected readonly lineList = computed(() => GET_TRANSCRIPT({ state: this.game.state(), patientId: this.patientId() }))
   // the shown Moves by kind, the empty kinds left out; a used one stays, disabled with a check
   protected readonly moveGroupList = computed(() => {

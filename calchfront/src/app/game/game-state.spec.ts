@@ -26,16 +26,18 @@ describe('NEW_GAME', () => {
     ])
   })
 
-  it('starts closed to the public, with no Opening hours, Patients or Appointments, and every Reputation at 0', () => {
-    const { bOpenToPublic, openingHours, reputation, patientList, appointmentList, nextRequestAt } = NEW_GAME()
+  it('starts closed to the public, with no Opening hours, Patients or Appointments, every Reputation at 0, and the first week of Emergencies drawn from the start', () => {
+    const { now, bOpenToPublic, openingHours, reputation, patientList, appointmentList, nextRequestAt, emergencyAtList, nextEmergencyWeekAt } = NEW_GAME()
 
-    expect({ bOpenToPublic, openingHours, reputation, patientList, appointmentList, nextRequestAt }).toEqual({
+    expect({ bOpenToPublic, openingHours, reputation, patientList, appointmentList, nextRequestAt, emergencyAtList, bFirstWeekAtStart: nextEmergencyWeekAt === now }).toEqual({
       bOpenToPublic: false,
       openingHours: { mon: [], tue: [], wed: [], thu: [], fri: [], sat: [], sun: [] },
       reputation: { pharmacy: 0, medicine: 0, psychology: 0 },
       patientList: [],
       appointmentList: [],
       nextRequestAt: null,
+      emergencyAtList: [],
+      bFirstWeekAtStart: true,
     })
   })
 

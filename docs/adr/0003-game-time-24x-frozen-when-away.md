@@ -6,7 +6,7 @@
 
 - Content durations (growing, Batches, delivery) are written in game time.
 - Dates come from a fixed start, 2027-01-01 08:00, through `Date` in UTC, so time zones and daylight saving never apply.
-- The large `dtMs` after a hidden tab is capped, not caught up in one `ADVANCE` as [ADR 0002](0002-framework-free-game-core.md) allowed. Sleep jumps `now` forward through `ADVANCE` too, one booking request at a time, so that a Patient booked during the Sleep can still end it at their arrival ([#30](https://github.com/clemeno/calchimi/issues/30)).
+- The large `dtMs` after a hidden tab is capped, not caught up in one `ADVANCE` as [ADR 0002](0002-framework-free-game-core.md) allowed. Sleep jumps `now` forward through `ADVANCE` too, one booking request or Emergency at a time, so that a Patient booked during the Sleep, or an Emergency, can still end it at their arrival ([#30](https://github.com/clemeno/calchimi/issues/30), [#35](https://github.com/clemeno/calchimi/issues/35)).
 - Waiting must never cost the player anything, since they can't pause: plants don't rot, Batches can't fail, and Patients don't leave because they waited.
 
 Decided in: [How does game time pass?](https://github.com/clemeno/calchimi/issues/10)

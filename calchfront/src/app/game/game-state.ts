@@ -48,7 +48,7 @@ export type Sex = 'female' | 'male'
 // the KayKit Adventurers models other than the PC's Mage
 export type PatientModelId = 'barbarian' | 'knight' | 'rogue' | 'rogue-hooded'
 
-// a townsperson who booked, drawn by the Patient generator (GENERATE_PATIENT)
+// a townsperson who booked or came as an Emergency, drawn by the Patient generator (GENERATE_PATIENT, GENERATE_EMERGENCY_PATIENT)
 export interface Patient {
   // `patient-1`, `patient-2`… in booking order
   id: string
@@ -84,13 +84,14 @@ export interface PastConsultation {
   outcome: Outcome | null
 }
 
-// one Opening hour booked by one Patient: they arrive at its start, `at`, game milliseconds
+// one Opening hour booked by one Patient: they arrive at its start, `at`, game milliseconds;
+// with bEmergency, the record of an Emergency's arrival instead, made as it comes: an Emergency has no Appointment
 export interface Appointment {
   patientId: string
   at: number
   // whether its Patient has come, at `at`: each Appointment brings its Patient once
   bArrived: boolean
-  // an Emergency pays double; Emergencies themselves come with #35
+  // an Emergency pays double
   bEmergency: boolean
 }
 
@@ -111,8 +112,8 @@ export interface Consultation {
   step: ConsultationStep
 }
 
-// what a Notification tells (spec #19, Notifications); Emergencies, unlocks and Rank titles join with their tickets
-export type NotificationKind = 'appointment-booked' | 'patient-arrived' | 'parcel-delivered'
+// what a Notification tells (spec #19, Notifications); unlocks and Rank titles join with their tickets
+export type NotificationKind = 'appointment-booked' | 'patient-arrived' | 'emergency-arrived' | 'parcel-delivered'
 
 // a message on the Smartphone: unread until selected, then dimmed until removed
 export interface Notification {
@@ -151,14 +152,18 @@ export interface GameState {
   bOpenToPublic: boolean
   // the Opening hours: each weekday's open whole hours by their start hour, ascending, so [9, 10, 11, 14] is 09–12 and 14–15
   openingHours: Record<Weekday, number[]>
-  // every Patient who ever booked, in booking order
+  // every Patient who ever booked or came as an Emergency, in that order
   patientList: Patient[]
-  // past and upcoming, in booking order
+  // past and upcoming, in booking order, an Emergency's as it comes
   appointmentList: Appointment[]
   // the waiting Patients' Consultations, in arrival order: a Patient waits in the Consultation room until theirs is over
   consultationList: Consultation[]
   // game milliseconds of the next booking request; null while closed to the public
   nextRequestAt: number | null
+  // when the Emergencies drawn for this ISO week still to come arrive, ascending, game milliseconds; kept while closed to the public
+  emergencyAtList: number[]
+  // when the next ISO week's Emergencies are drawn: its Monday 00:00, the game's start for the first week
+  nextEmergencyWeekAt: number
   // oldest first
   notificationList: Notification[]
   // every Notification ever made, removed ones included: the next is `notification-${notificationCount + 1}`
@@ -204,6 +209,8 @@ export function NEW_GAME (): GameState {
     appointmentList: [],
     consultationList: [],
     nextRequestAt: null,
+    emergencyAtList: [],
+    nextEmergencyWeekAt: START_NOW,
     notificationList: [],
     notificationCount: 0,
   }

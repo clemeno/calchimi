@@ -124,3 +124,23 @@ export function GENERATE_PATIENT (_: { state: GameState, id: string, getRandomVa
 
   return { id: _.id, sex, firstName, age, bPregnant, bDaisyAllergy, modelId, tintHue, ailmentId, strain, pastConsultationList: [] }
 }
+
+/**
+ * Draws an Emergency's Patient: GENERATE_PATIENT's, but with an acute Ailment among those the PC can name and, given their traits, treat right,
+ * with even odds; null when none is allowed, and the Emergency doesn't come.
+ * @param _ - The state, the new Patient's id and the generator to draw with
+ * @param _.state - The current state: Knowledge for what is allowed
+ * @param _.id - The new Patient's id
+ * @param _.getRandomValues - A seeded generator's `getRandomValues` (SEEDED_RANDOM), whose seed the caller stores
+ * @returns The new Patient, or null
+ * @example
+ * ```typescript
+ * GENERATE_EMERGENCY_PATIENT({ state: NEW_GAME(), id: 'patient-1', getRandomValues }) // returns null: no acute Ailment is named at the start
+ * ```
+ */
+export function GENERATE_EMERGENCY_PATIENT (_: { state: GameState, id: string, getRandomValues: getRandomValuesFnType }): Patient | null {
+  const patient = GENERATE_PATIENT(_)
+  const idList = GET_ALLOWED_AILMENT_ID_LIST({ state: _.state, patient }).filter(id => AILMENT_BY_ID[id]?.bAcute === true)
+  // the acute Ailments are all Medicine ones, so no Strain
+  return idList.length > 0 ? { ...patient, ailmentId: idList[GET_RANDOM_INT_BETWEEN({ a: 0, b: idList.length - 1, getRandomValues: _.getRandomValues })], strain: 0 } : null
+}

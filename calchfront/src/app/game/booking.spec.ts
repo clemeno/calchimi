@@ -6,10 +6,15 @@ import { APPOINTMENT } from './fixture'
 import type { Appointment, GameState, Weekday } from './game-state'
 import { NEW_GAME } from './game-state'
 
+const MINUTE_MS = 60_000
 const HOUR_MS = 3_600_000
+const WEEK_MS = 7 * 24 * HOUR_MS
 const SEED = 2027
+const SEED_COUNT = 1000
 // Friday 2027-01-01 08:00, when a new game starts
 const START = NEW_GAME().now
+// Monday 2027-01-04 00:00, when the second ISO week starts
+const MONDAY = Date.UTC(2027, 0, 4)
 const ALL_DAY = Array.from(Array(24).keys())
 
 function GET_ALL_WEEK_OPEN (): Record<Weekday, number[]> {
@@ -75,6 +80,80 @@ describe('ADVANCE: booking requests', () => {
       ageRange: [Math.min(...patientList.map(patient => patient.age)) >= 6, Math.max(...patientList.map(patient => patient.age)) <= 80],
       ailmentIdList: [...new Set(patientList.map(patient => patient.ailmentId))].sort(),
     }).toEqual({ bNamed: true, ageRange: [true, true], ailmentIdList: ['common-cold', 'indigestion', 'mild-stress', 'sore-throat'] })
+  })
+})
+
+// Medicine 3 names Minor cuts and grazes, and Pharmacy 3 unlocks Calendula, a Remedy for it from age 6: an acute Ailment is allowed for every Patient but the daisy-allergic
+const ACUTE_KNOWLEDGE = { ...NEW_GAME().knowledge, medicine: 3, pharmacy: 3 }
+
+// Open to the public with no booking request to come, acute Ailments allowed, and the next ISO week's Emergencies drawn on Monday: these fields changed
+function OPEN_FOR_EMERGENCIES (_: Partial<GameState>): GameState {
+  return { ...NEW_GAME(), seed: SEED, bOpenToPublic: true, knowledge: ACUTE_KNOWLEDGE, emergencyAtList: [], nextEmergencyWeekAt: MONDAY, ..._ }
+}
+
+describe('ADVANCE: Emergencies', () => {
+  it.each([
+    { week: 'the first, from the start on Friday to Sunday', from: START, until: MONDAY },
+    { week: 'a later one, from Monday to Sunday', from: MONDAY, until: MONDAY + WEEK_MS },
+  ])('draws 1 or 2 Emergencies at the start of each ISO week, with even odds, at times within it: $week', ({ from, until }) => {
+    // those still to come, and any drawn at the week's first minute, come at once
+    const atListList = Array.from(Array(SEED_COUNT).keys(), seed => {
+      const { emergencyAtList, appointmentList } = ADVANCE({ state: DEEP_FREEZE<GameState>(OPEN_FOR_EMERGENCIES({ seed, nextEmergencyWeekAt: from })), now: from })
+      return [...appointmentList.map(appointment => appointment.at), ...emergencyAtList]
+    })
+    const twoShare = atListList.filter(atList => atList.length === 2).length / SEED_COUNT
+
+    expect({
+      countSet: new Set(atListList.map(atList => atList.length)),
+      bEvenOdds: Math.abs(twoShare - 0.5) < 0.05,
+      bWithin: atListList.every(atList => atList.every(at => at >= from && at < until)),
+    }).toEqual({ countSet: new Set([1, 2]), bEvenOdds: true, bWithin: true })
+  })
+
+  it('brings an Emergency at its time, at any hour: a new Patient with an acute Ailment, waiting like any other, and a Notification', () => {
+    const at = START + 17 * HOUR_MS + 23 * MINUTE_MS
+    const { patientList, appointmentList, consultationList, notificationList, emergencyAtList } = ADVANCE({ state: DEEP_FREEZE<GameState>(OPEN_FOR_EMERGENCIES({ emergencyAtList: [at] })), now: at + HOUR_MS })
+
+    expect({
+      ailmentIdList: patientList.map(patient => patient.ailmentId),
+      appointmentList,
+      waitingPatientIdList: consultationList.map(consultation => consultation.patientId),
+      notificationList: notificationList.map(notification => [notification.kind, notification.at, notification.patientId]),
+      emergencyAtList,
+    }).toEqual({
+      ailmentIdList: ['minor-cuts-and-grazes'],
+      appointmentList: [APPOINTMENT({ patientId: 'patient-1', at, bArrived: true, bEmergency: true })],
+      waitingPatientIdList: ['patient-1'],
+      notificationList: [['emergency-arrived', at, 'patient-1']],
+      emergencyAtList: [],
+    })
+  })
+
+  it('picks the Ailment among the acute ones allowed, without weights: Medicine 9 adds Sunburn', () => {
+    const knowledge = { ...ACUTE_KNOWLEDGE, medicine: 9 }
+    const ailmentIdList = Array.from(Array(SEED_COUNT).keys(), seed => ADVANCE({ state: DEEP_FREEZE<GameState>(OPEN_FOR_EMERGENCIES({ seed, knowledge, emergencyAtList: [START] })), now: START }).patientList.map(patient => patient.ailmentId)).flat()
+    const sunburnShare = ailmentIdList.filter(ailmentId => ailmentId === 'sunburn').length / ailmentIdList.length
+
+    expect({ ailmentIdSet: new Set(ailmentIdList), bEvenOdds: Math.abs(sunburnShare - 0.5) < 0.05 }).toEqual({ ailmentIdSet: new Set(['minor-cuts-and-grazes', 'sunburn']), bEvenOdds: true })
+  })
+
+  it("doesn't come with no acute Ailment allowed: no Patient, no Appointment, no Notification", () => {
+    const state = DEEP_FREEZE<GameState>(OPEN_FOR_EMERGENCIES({ knowledge: NEW_GAME().knowledge, emergencyAtList: [START + HOUR_MS] }))
+    const { patientList, appointmentList, notificationList, emergencyAtList } = ADVANCE({ state, now: START + 2 * HOUR_MS })
+
+    expect({ patientList, appointmentList, notificationList, emergencyAtList }).toEqual({ patientList: [], appointmentList: [], notificationList: [], emergencyAtList: [] })
+  })
+
+  it('brings none while closed to the public, or before their time; opening skips those passed meanwhile and keeps those ahead', () => {
+    const closed = DEEP_FREEZE<GameState>(OPEN_FOR_EMERGENCIES({ bOpenToPublic: false, emergencyAtList: [START + HOUR_MS, START + 5 * HOUR_MS] }))
+    const opened = DEEP_FREEZE(SET_OPEN_TO_PUBLIC({ state: closed, now: START + 2 * HOUR_MS, bOpen: true }))
+    const { appointmentList } = ADVANCE({ state: opened, now: START + 6 * HOUR_MS })
+
+    expect({
+      bClosedUnchanged: ADVANCE({ state: closed, now: START + 6 * HOUR_MS }) === closed,
+      bOpenBeforeUnchanged: ADVANCE({ state: opened, now: START + 4 * HOUR_MS }) === opened,
+      emergencyAtList: appointmentList.filter(appointment => appointment.bEmergency).map(appointment => appointment.at),
+    }).toEqual({ bClosedUnchanged: true, bOpenBeforeUnchanged: true, emergencyAtList: [START + 5 * HOUR_MS] })
   })
 })
 

@@ -1,15 +1,22 @@
 import type { getRandomValuesFnType } from 'cme-utils'
-import { ARRAY_AVERAGE, GET_RANDOM_INT_BETWEEN, IS_SET } from 'cme-utils'
+import { ARRAY_AVERAGE, GET_RANDOM_INT_BETWEEN, IS_SET, SORT_OBJECTS } from 'cme-utils'
 import type { GameState, Weekday } from './game-state'
-import { GENERATE_PATIENT } from './patient'
+import { GENERATE_EMERGENCY_PATIENT, GENERATE_PATIENT } from './patient'
 import { SEEDED_RANDOM } from './seeded-random'
 
 // the weekdays from Monday, as ISO weeks run
 export const WEEKDAY_LIST: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 
 const DAY_HOUR_COUNT = 24
+const MINUTE_MS = 60_000
 const HOUR_MS = 3_600_000
 const DAY_MS = 86_400_000
+const WEEK_MS = 7 * DAY_MS
+// 1970-01-05, the first Monday in game milliseconds: ISO weeks start on Mondays
+const FIRST_MONDAY_MS = 4 * DAY_MS
+// Emergencies per ISO week (spec #19, Reputation and who comes)
+const MIN_EMERGENCY_COUNT = 1
+const MAX_EMERGENCY_COUNT = 2
 // a request books an hour starting at least this long after it, and at most this long
 const MIN_AHEAD_MS = 2 * HOUR_MS
 const MAX_AHEAD_MS = 7 * DAY_MS
@@ -72,6 +79,74 @@ export function BOOK_DUE_REQUESTS (_: { state: GameState, now: number }): GameSt
   return IS_SET(_.state.nextRequestAt) && _.state.nextRequestAt <= _.now ? BOOK_REQUESTS(_) : _.state
 }
 
+// the Emergencies of the ISO week from `from` to its Sunday's end: 1 or 2 with even odds, each at a whole minute with even odds, ascending
+function DRAW_EMERGENCY_WEEK (_: { from: number, getRandomValues: getRandomValuesFnType }): { atList: number[], weekEndAt: number } {
+  const weekEndAt = (Math.floor((_.from - FIRST_MONDAY_MS) / WEEK_MS) + 1) * WEEK_MS + FIRST_MONDAY_MS
+  const count = GET_RANDOM_INT_BETWEEN({ a: MIN_EMERGENCY_COUNT, b: MAX_EMERGENCY_COUNT, getRandomValues: _.getRandomValues })
+  const atList = Array.from(Array(count).keys(), () => _.from + GET_RANDOM_INT_BETWEEN({ a: 0, b: Math.ceil((weekEndAt - _.from) / MINUTE_MS) - 1, getRandomValues: _.getRandomValues }) * MINUTE_MS)
+
+  return { atList: atList.sort(SORT_OBJECTS({ on: (v: number) => v, bPureNumeric: true })), weekEndAt }
+}
+
+// the Emergencies due by `now`, in time order, each ISO week's drawn at its start: each comes while bCome, as a waiting Patient, or is lost
+function RUN_EMERGENCIES (_: { state: GameState, now: number, bCome: boolean }): GameState {
+  const random = SEEDED_RANDOM({ seed: _.state.seed })
+  const patientList = [..._.state.patientList]
+  const appointmentList = [..._.state.appointmentList]
+  const atList = [..._.state.emergencyAtList]
+  let weekAt = _.state.nextEmergencyWeekAt
+  // the Emergencies to come are all before the next week's draw
+  while ((atList[0] ?? weekAt) <= _.now) {
+    const at = atList.shift()
+    if (!IS_SET(at)) {
+      const week = DRAW_EMERGENCY_WEEK({ from: weekAt, getRandomValues: random.getRandomValues })
+      atList.push(...week.atList)
+      weekAt = week.weekEndAt
+    } else if (_.bCome) {
+      // ADVANCE opens its Consultation like an Appointment's
+      const patient = GENERATE_EMERGENCY_PATIENT({ state: _.state, id: `patient-${patientList.length + 1}`, getRandomValues: random.getRandomValues })
+      if (IS_SET(patient)) {
+        patientList.push(patient)
+        appointmentList.push({ patientId: patient.id, at, bArrived: false, bEmergency: true })
+      }
+    }
+  }
+
+  return { ..._.state, seed: random.getSeed(), patientList, appointmentList, emergencyAtList: atList, nextEmergencyWeekAt: weekAt }
+}
+
+/**
+ * When ADVANCE next has Emergencies to handle: the next one's arrival, or the next ISO week's draw.
+ * @param _ - The state
+ * @param _.state - The current state
+ * @returns The game time, in game milliseconds, or null while closed to the public, when none comes
+ * @example
+ * ```typescript
+ * GET_EMERGENCY_DUE_AT({ state: NEW_GAME() }) // returns null: closed to the public
+ * ```
+ */
+export function GET_EMERGENCY_DUE_AT (_: { state: GameState }): number | null {
+  return _.state.bOpenToPublic ? _.state.emergencyAtList[0] ?? _.state.nextEmergencyWeekAt : null
+}
+
+/**
+ * Applies the Emergencies due by `now`, in time order, while Open to the public: 1 or 2 drawn for each ISO week at its start (the first week from
+ * the game's start), at any hour. Each brings a new Patient with an acute Ailment (GENERATE_EMERGENCY_PATIENT) and an Appointment at its time,
+ * marked as an Emergency, whose Patient ADVANCE makes wait; with no acute Ailment allowed, it doesn't come. `ADVANCE` runs it.
+ * @param _ - The state and the time
+ * @param _.state - The current state, never mutated
+ * @param _.now - The game time to advance to, in game milliseconds
+ * @returns A new state, or the same object when nothing is due or while closed to the public
+ * @example
+ * ```typescript
+ * BRING_DUE_EMERGENCIES({ state: NEW_GAME(), now }) === state // returns true: closed to the public
+ * ```
+ */
+export function BRING_DUE_EMERGENCIES (_: { state: GameState, now: number }): GameState {
+  const dueAt = GET_EMERGENCY_DUE_AT(_)
+  return IS_SET(dueAt) && dueAt <= _.now ? RUN_EMERGENCIES({ ..._, bCome: true }) : _.state
+}
+
 /**
  * The hour a returning Patient would book now: the first free open hour from the next game day, within 7 days.
  * @param _ - The state and the time
@@ -123,7 +198,8 @@ export function SET_OPEN_TO_PUBLIC_BLOCKER (_: { state: GameState, now: number, 
 }
 
 /**
- * Opens the practice to the public, drawing the first booking request's time, or closes it, keeping the Appointments already booked.
+ * Opens the practice to the public, drawing the first booking request's time and skipping the Emergencies that came while closed,
+ * or closes it, keeping the Appointments already booked.
  * @param _ - The state, the time and the switch
  * @param _.state - The current state, never mutated
  * @param _.now - The game time, in game milliseconds
@@ -137,8 +213,9 @@ export function SET_OPEN_TO_PUBLIC_BLOCKER (_: { state: GameState, now: number, 
 export function SET_OPEN_TO_PUBLIC (_: { state: GameState, now: number, bOpen: boolean }): GameState {
   const random = SEEDED_RANDOM({ seed: _.state.seed })
   const nextRequestAt = _.bOpen ? _.now + DRAW_REQUEST_GAP({ state: _.state, getRandomValues: random.getRandomValues }) : null
+  const switched = { ..._.state, bOpenToPublic: _.bOpen, nextRequestAt, seed: random.getSeed() }
 
-  return SET_OPEN_TO_PUBLIC_BLOCKER(_) === '' ? { ..._.state, bOpenToPublic: _.bOpen, nextRequestAt, seed: random.getSeed() } : _.state
+  return SET_OPEN_TO_PUBLIC_BLOCKER(_) === '' ? _.bOpen ? RUN_EMERGENCIES({ state: switched, now: _.now, bCome: false }) : switched : _.state
 }
 
 /**

@@ -74,6 +74,23 @@ describe('SLEEP', () => {
     expect({ now: new Date(now).toISOString().slice(0, 16), waitingPatientIdList: consultationList.map(consultation => consultation.patientId) }).toEqual({ now: '2027-01-01T11:00', waitingPatientIdList: ['patient-1'] })
   })
 
+  it('ends early for an Emergency, at its arrival', () => {
+    const start = NEW_GAME()
+    const at = start.now + 3 * HOUR_MS + 30 * 60_000
+    // Medicine 3 and Pharmacy 3 allow Minor cuts and grazes; the next ISO week's draw comes after the Sleep
+    const state = DEEP_FREEZE<GameState>({
+      ...start,
+      seed: 2027,
+      bOpenToPublic: true,
+      knowledge: { ...start.knowledge, medicine: 3, pharmacy: 3 },
+      emergencyAtList: [at],
+      nextEmergencyWeekAt: Date.UTC(2027, 0, 4),
+    })
+    const { now, consultationList } = SLEEP({ state, now: state.now, until: state.now + 24 * HOUR_MS })
+
+    expect({ now, waitingPatientIdList: consultationList.map(consultation => consultation.patientId) }).toEqual({ now: at, waitingPatientIdList: ['patient-1'] })
+  })
+
   it('does not wake for a Parcel: it ends at the chosen time, with the Parcel at the door', () => {
     const state = DEEP_FREEZE({ ...NEW_GAME(), orderList: [{ contents: { peppermint: 1 }, arrivesAt: NEW_GAME().now + 2 * HOUR_MS }] })
     const { now, orderList, parcelList } = SLEEP({ state, now: state.now, until: state.now + 6 * HOUR_MS })

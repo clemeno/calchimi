@@ -1,5 +1,5 @@
 import { IS_SET, SORT_OBJECTS } from 'cme-utils'
-import { BOOK_DUE_REQUESTS } from './booking'
+import { BOOK_DUE_REQUESTS, BRING_DUE_EMERGENCIES } from './booking'
 import { OPEN_CONSULTATION } from './consultation'
 import type { Appointment, GameState, Notification } from './game-state'
 import { SEEDED_RANDOM } from './seeded-random'
@@ -7,8 +7,8 @@ import { SEEDED_RANDOM } from './seeded-random'
 /**
  * Applies every event due by `now`, in time order: each finished Batch puts its output into Stock, frees its Setup and adds Alchemy +1,
  * each Order due becomes one Parcel at the front door, each booking request due books an Appointment or is lost (BOOK_DUE_REQUESTS),
- * and each Appointment whose hour has begun makes its Patient a waiting Patient, their Consultation open with a random opening complaint
- * (OPEN_CONSULTATION); each Appointment booked, Parcel delivered and Patient arriving
+ * each Emergency due comes or not (BRING_DUE_EMERGENCIES), and each Appointment whose hour has begun makes its Patient a waiting Patient,
+ * their Consultation open with a random opening complaint (OPEN_CONSULTATION); each Appointment booked, Parcel delivered and Patient or Emergency arriving
  * adds an unread Notification, in time order, a booking at `now`.
  * @param _ - The state and the time
  * @param _.state - The current state, never mutated
@@ -22,9 +22,11 @@ import { SEEDED_RANDOM } from './seeded-random'
 export function ADVANCE (_: { state: GameState, now: number }): GameState {
   // shortcut: finished Batches, delivered Orders and booking requests don't affect each other, and arrivals come after booking, which books
   // an hour at least 2 h ahead; so one pass per kind keeps time order for now; sort all events by time once more depend on each other (#37's unlock Notifications)
-  const state = BOOK_DUE_REQUESTS(_)
+  const booked = BOOK_DUE_REQUESTS(_)
   // the Appointments BOOK_DUE_REQUESTS just booked
-  const bookedList = state === _.state ? [] : state.appointmentList.filter(appointment => !_.state.appointmentList.includes(appointment))
+  const bookedList = booked === _.state ? [] : booked.appointmentList.filter(appointment => !_.state.appointmentList.includes(appointment))
+  // an Emergency coming adds its Appointment, already begun, which arrives below
+  const state = BRING_DUE_EMERGENCIES({ state: booked, now: _.now })
   const dueBatchList = state.setupList.flatMap(setup => IS_SET(setup.batch) && setup.batch.endsAt <= _.now ? [setup.batch] : [])
   const stock = { ...state.stock }
   for (const batch of dueBatchList) {
@@ -45,7 +47,7 @@ export function ADVANCE (_: { state: GameState, now: number }): GameState {
   const eventList = [
     ...bookedList.map(appointment => ({ kind: 'appointment-booked' as const, at: _.now, patientId: appointment.patientId })),
     ...dueOrderList.map(order => ({ kind: 'parcel-delivered' as const, at: order.arrivesAt, patientId: null })),
-    ...arrivingList.map(appointment => ({ kind: 'patient-arrived' as const, at: appointment.at, patientId: appointment.patientId })),
+    ...arrivingList.map(appointment => ({ kind: appointment.bEmergency ? 'emergency-arrived' as const : 'patient-arrived' as const, at: appointment.at, patientId: appointment.patientId })),
   ]
     .sort(SORT_OBJECTS({ on: (v: Pick<Notification, 'at'>) => v.at, bPureNumeric: true }))
   // in time order, numbered on

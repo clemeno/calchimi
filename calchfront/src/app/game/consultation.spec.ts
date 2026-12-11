@@ -3,7 +3,8 @@ import { ADVANCE } from './advance'
 import { AILMENT_BY_ID } from './ailment'
 import { COME_BACK_LATER, COME_BACK_LATER_BLOCKER, DIAGNOSE, DIAGNOSE_BLOCKER, END_CONSULTATION, END_CONSULTATION_BLOCKER, GET_RESULT_CARD, GET_SHOWN_MOVE_ID_LIST, GET_TRANSCRIPT, GET_TREAT_REMEDY_ID_LIST, GO_TO_CONSULTATION_STEP, GO_TO_CONSULTATION_STEP_BLOCKER, MAKE_MOVE, MAKE_MOVE_BLOCKER, TREAT, TREAT_BLOCKER } from './consultation'
 import { DEEP_FREEZE } from './deep-freeze'
-import type { Consultation, GameState, Patient } from './game-state'
+import { APPOINTMENT, CONSULTATION } from './fixture'
+import type { GameState, Patient } from './game-state'
 import { NEW_GAME } from './game-state'
 import { MOVE_BY_ID } from './move'
 import { FIND_RETURN_HOUR } from './booking'
@@ -16,11 +17,11 @@ const ARRIVING = DEEP_FREEZE<GameState>({
   ...START,
   seed: 1,
   patientList: [ADA, BEN],
-  appointmentList: [{ patientId: 'patient-1', at: START.now, bArrived: false, bEmergency: false }, { patientId: 'patient-2', at: START.now, bArrived: false, bEmergency: false }],
+  appointmentList: [APPOINTMENT({ patientId: 'patient-1', at: START.now }), APPOINTMENT({ patientId: 'patient-2', at: START.now })],
 })
 // Ada on the Talk step, having said she coughs and been asked about sneezing; Ben on the Diagnose step
-const ADA_TALKING: Consultation = { patientId: 'patient-1', complaintIdList: ['cough'], moveIdList: ['sneezing'], diagnosisId: null, treatmentId: null, step: 'talk' }
-const BEN_DIAGNOSING: Consultation = { patientId: 'patient-2', complaintIdList: ['headache'], moveIdList: [], diagnosisId: null, treatmentId: null, step: 'diagnose' }
+const ADA_TALKING = CONSULTATION({ patientId: 'patient-1', complaintIdList: ['cough'], moveIdList: ['sneezing'] })
+const BEN_DIAGNOSING = CONSULTATION({ patientId: 'patient-2', complaintIdList: ['headache'], step: 'diagnose' })
 const WAITING = DEEP_FREEZE<GameState>({ ...START, patientList: [ADA, BEN], consultationList: [ADA_TALKING, BEN_DIAGNOSING] })
 
 describe('ADVANCE: Consultations', () => {
@@ -202,12 +203,12 @@ describe('content: Ailments and their Symptoms', () => {
 
 // Cleo, 30, with Mild stress, diagnosed with Trouble sleeping, on the Treat step; 2 Lemon balm and 1 Peppermint infusions in Stock
 const CLEO: Patient = { id: 'patient-3', sex: 'female', firstName: 'Cleo', age: 30, bPregnant: false, bDaisyAllergy: false, modelId: 'rogue', tintHue: 90, ailmentId: 'mild-stress' }
-const CLEO_TREATING: Consultation = { patientId: 'patient-3', complaintIdList: ['headache'], moveIdList: [], diagnosisId: 'trouble-sleeping', treatmentId: null, step: 'treat' }
+const CLEO_TREATING = CONSULTATION({ patientId: 'patient-3', complaintIdList: ['headache'], diagnosisId: 'trouble-sleeping', step: 'treat' })
 const TREATING = DEEP_FREEZE<GameState>({
   ...START,
   stock: { 'lemon-balm-infusion': 2, 'peppermint-infusion': 1 },
   patientList: [ADA, BEN, CLEO],
-  appointmentList: [{ patientId: 'patient-3', at: START.now, bArrived: true, bEmergency: false }],
+  appointmentList: [APPOINTMENT({ patientId: 'patient-3', at: START.now, bArrived: true })],
   consultationList: [CLEO_TREATING],
 })
 
@@ -329,7 +330,7 @@ function PAY_OF (_: { ailmentId: string, treatmentId: string, bEmergency: boolea
     ...TREATING,
     stock: { [_.treatmentId]: 1 },
     patientList: [{ ...CLEO, ailmentId: _.ailmentId }],
-    appointmentList: [{ patientId: 'patient-3', at: START.now, bArrived: true, bEmergency: _.bEmergency }],
+    appointmentList: [APPOINTMENT({ patientId: 'patient-3', at: START.now, bArrived: true, bEmergency: _.bEmergency })],
   })
   return END_CONSULTATION({ state: DEEP_FREEZE<GameState>(TREAT({ state, patientId: 'patient-3', treatmentId: _.treatmentId })), patientId: 'patient-3', now: START.now }).coins - START.coins
 }
@@ -372,7 +373,7 @@ const OPEN_HOURS = { ...START.openingHours, fri: [9, 10], mon: [9, 10] }
 const BEFORE_RETURN = DEEP_FREEZE<GameState>({
   ...TREATING,
   openingHours: OPEN_HOURS,
-  appointmentList: [...TREATING.appointmentList, { patientId: 'patient-1', at: Date.UTC(2027, 0, 4, 9), bArrived: false, bEmergency: false }],
+  appointmentList: [...TREATING.appointmentList, APPOINTMENT({ patientId: 'patient-1', at: Date.UTC(2027, 0, 4, 9) })],
 })
 
 // when Cleo comes back with these Opening hours, if she does: told to come back later, then Done
@@ -395,7 +396,7 @@ describe('COME_BACK_LATER', () => {
 
     expect([FIND_RETURN_HOUR({ state: later, now: START.now }), END_CONSULTATION({ state: later, patientId: 'patient-3', now: START.now })]).toEqual([
       returnAt,
-      { ...BEFORE_RETURN, appointmentList: [...BEFORE_RETURN.appointmentList, { patientId: 'patient-3', at: returnAt, bArrived: false, bEmergency: false }], consultationList: [] },
+      { ...BEFORE_RETURN, appointmentList: [...BEFORE_RETURN.appointmentList, APPOINTMENT({ patientId: 'patient-3', at: returnAt })], consultationList: [] },
     ])
   })
 

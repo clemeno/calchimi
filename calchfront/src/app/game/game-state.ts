@@ -110,7 +110,8 @@ export interface Notification {
 
 // everything the game keeps, and nothing else: one plain JSON-serializable object (ADR 0002)
 export interface GameState {
-  // game milliseconds since the Unix epoch, read in UTC (ADR 0003)
+  // game milliseconds since the Unix epoch, read in UTC (ADR 0003); set by NEW_GAME and SLEEP only, so stale between frames:
+  // the live time is the `Game` service's `now`, which rules take as their own `now`, and which a Save must write here first
   now: number
   // the next seed of the mulberry32 generator, a 32-bit unsigned integer (SEEDED_RANDOM)
   seed: number

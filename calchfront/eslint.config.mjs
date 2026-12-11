@@ -3,7 +3,7 @@ import angular from 'angular-eslint'
 import { IS_SET } from 'cme-utils'
 import { defineConfig } from 'eslint/config'
 import globals from 'globals'
-import rootOptionList from '../eslint.config.mjs'
+import rootOptionList, { RESTRICTED_SYNTAX_LIST } from '../eslint.config.mjs'
 
 // the root config's unscoped entries name plugins neostandard registers for code files only: keep them off the templates
 const codeFileList = ['**/*.{js,mjs,cjs,ts}']
@@ -42,6 +42,20 @@ const optionList = defineConfig([
               message: 'The game core is framework-free (ADR 0002): no Angular, Three.js, camera-controls or recast.',
             },
           ],
+        },
+      ],
+    },
+  },
+  {
+    // a test hands a rule only frozen state, so a rule writing into its input throws (AGENTS.md, Tests); this catches a rule's output passed straight on
+    files: ['src/app/game/**/*.spec.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...RESTRICTED_SYNTAX_LIST,
+        {
+          selector: 'Property[key.name="state"][value.type="CallExpression"][value.callee.name!="DEEP_FREEZE"]',
+          message: 'A test hands a rule frozen state: wrap it, `state: DEEP_FREEZE<GameState>(…)`.',
         },
       ],
     },

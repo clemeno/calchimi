@@ -2,6 +2,7 @@ import { IS_SET } from 'cme-utils'
 import { ADVANCE } from './advance'
 import { SET_OPEN_TO_PUBLIC, SET_OPEN_TO_PUBLIC_BLOCKER, SET_OPENING_HOURS, SET_OPENING_HOURS_BLOCKER } from './booking'
 import { DEEP_FREEZE } from './deep-freeze'
+import { APPOINTMENT } from './fixture'
 import type { Appointment, GameState, Weekday } from './game-state'
 import { NEW_GAME } from './game-state'
 
@@ -30,7 +31,7 @@ describe('ADVANCE: booking requests', () => {
   })
 
   it('skips the hours already booked and the closed ones, one Appointment per hour', () => {
-    const appointmentList = [{ patientId: 'patient-1', at: START + 2 * HOUR_MS, bArrived: false, bEmergency: false }, { patientId: 'patient-2', at: START + 3 * HOUR_MS, bArrived: false, bEmergency: false }]
+    const appointmentList = [APPOINTMENT({ patientId: 'patient-1', at: START + 2 * HOUR_MS }), APPOINTMENT({ patientId: 'patient-2', at: START + 3 * HOUR_MS })]
 
     expect(BOOK_ONE({ at: START, openingHours: { fri: [9, 10, 11, 14, 15, 16, 17] }, appointmentList })).toEqual(['2027-01-01T10:00', '2027-01-01T11:00', '2027-01-01T14:00'])
   })
@@ -87,7 +88,7 @@ describe('SET_OPEN_TO_PUBLIC', () => {
 
   it('closes, keeping the Appointments already booked, with no request to come', () => {
     const start = NEW_GAME()
-    const appointmentList = [{ patientId: 'patient-1', at: start.now + 3 * HOUR_MS, bArrived: false, bEmergency: false }]
+    const appointmentList = [APPOINTMENT({ patientId: 'patient-1', at: start.now + 3 * HOUR_MS })]
     const state = DEEP_FREEZE<GameState>({ ...start, bOpenToPublic: true, nextRequestAt: start.now + HOUR_MS, appointmentList })
     const closed = SET_OPEN_TO_PUBLIC({ state, now: state.now, bOpen: false })
 

@@ -33,6 +33,9 @@ export interface BrowserPage {
   device: (v: DeviceName) => Promise<void>
   // the screen point of a world point, through the scene's camera
   screenOf: (_: { x: number, y: number, z: number }) => Promise<Point>
+  // the center of the first button in `within` (a CSS selector; the whole page by default) whose text, its icons' names left out,
+  // starts with `text`, scrolled into view as a player would; for click or tap; throws when there is none
+  buttonAt: (_: { text: string, within?: string }) => Promise<Point>
   click: (_: Point & { button?: MouseButton }) => Promise<void>
   drag: (_: { from: Point, to: Point, button?: MouseButton }) => Promise<void>
   // a positive deltaY scrolls down, which zooms out
@@ -332,6 +335,21 @@ function OPEN_PAGE (_: { send: BrowserPage['send'], outDir: string }): BrowserPa
     },
     async screenOf (_) {
       const expression = `(() => { const sv = ${SCENE}; const v = sv.camera.position.clone().set(${_.x}, ${_.y}, ${_.z}).project(sv.camera); const r = sv.renderer.domElement.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height } })()`
+      return await evaluate(expression) as Point
+    },
+    async buttonAt (_) {
+      const root = IS_SET(_.within) ? `document.querySelector(${JSON.stringify(_.within)})` : 'document'
+      const expression = `(() => {
+        const button = [...(${root}?.querySelectorAll('button') ?? [])].find(each => {
+          const copy = each.cloneNode(true)
+          for (const icon of copy.querySelectorAll('mat-icon')) { icon.remove() }
+          return copy.textContent.replace(/\\s+/g, ' ').trim().startsWith(${JSON.stringify(_.text)})
+        })
+        if (!button) { throw new Error('no button starting with ' + ${JSON.stringify(JSON.stringify(_.text))}) }
+        button.scrollIntoView({ block: 'nearest' })
+        const r = button.getBoundingClientRect()
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+      })()`
       return await evaluate(expression) as Point
     },
     async click (_) {

@@ -1,5 +1,6 @@
 import { ADVANCE } from './advance'
 import { DEEP_FREEZE } from './deep-freeze'
+import { APPOINTMENT } from './fixture'
 import type { GameState, Notification } from './game-state'
 import { NEW_GAME } from './game-state'
 import { READ_NOTIFICATION, READ_NOTIFICATION_BLOCKER, REMOVE_NOTIFICATION, REMOVE_NOTIFICATION_BLOCKER } from './notification'
@@ -35,8 +36,8 @@ describe('ADVANCE: Notifications', () => {
     const state = DEEP_FREEZE<GameState>({
       ...START,
       appointmentList: [
-        { patientId: 'patient-1', at: START.now + 2 * HOUR_MS, bArrived: false, bEmergency: false },
-        { patientId: 'patient-2', at: START.now + HOUR_MS, bArrived: false, bEmergency: false },
+        APPOINTMENT({ patientId: 'patient-1', at: START.now + 2 * HOUR_MS }),
+        APPOINTMENT({ patientId: 'patient-2', at: START.now + HOUR_MS }),
       ],
       notificationList: [EARLIER],
       notificationCount: 1,
@@ -54,8 +55,8 @@ describe('ADVANCE: Notifications', () => {
       ...START,
       orderList: [{ contents: { peppermint: 1 }, arrivesAt: START.now + 1.5 * HOUR_MS }],
       appointmentList: [
-        { patientId: 'patient-1', at: START.now + HOUR_MS, bArrived: false, bEmergency: false },
-        { patientId: 'patient-2', at: START.now + 2 * HOUR_MS, bArrived: false, bEmergency: false },
+        APPOINTMENT({ patientId: 'patient-1', at: START.now + HOUR_MS }),
+        APPOINTMENT({ patientId: 'patient-2', at: START.now + 2 * HOUR_MS }),
       ],
     })
 

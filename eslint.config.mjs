@@ -39,7 +39,8 @@ const tsRules = {
   ],
 }
 
-const restrictedSyntax = [
+// exported, so a package config extending the list for some files keeps it whole (a rule's options replace, never merge)
+export const RESTRICTED_SYNTAX_LIST = [
   {
     selector: 'BreakStatement',
     message: 'break is forbidden — refactor with if or array methods (find/some/every/findIndex). For a justified case use // eslint-disable-next-line no-restricted-syntax with a comment explaining why.',
@@ -90,7 +91,7 @@ const optionList = [
       'no-continue': 'error',
       // an invisible character in a string or template is written as an escape (\u202f, \u200B), so it shows in the diff
       'no-irregular-whitespace': ['error', { skipStrings: false, skipTemplates: false }],
-      'no-restricted-syntax': ['error', ...restrictedSyntax],
+      'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX_LIST],
       yoda: 0,
       'max-params': ['warn', 1],
       '@stylistic/arrow-parens': ['error', 'as-needed'],

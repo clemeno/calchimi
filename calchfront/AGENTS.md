@@ -39,8 +39,9 @@ cme-utils' Key Conventions; lint checks the mechanical ones and its messages say
 - A rule is a pure `UPPER_SNAKE` function taking `_` and returning a new state built with spreads; its input stays untouched.
 - Each player action `X` has a blocker `X_BLOCKER` taking the same `_` and returning the reason shown to the player, or `''`. A blocked `X` returns the same state, without throwing.
 - `ADVANCE({ state, now })` applies the due events in time order, and returns the same object when nothing is due.
+- A rule needing the time takes `now`, the `Game` service's; `state.now` lags behind it.
 - Randomness: pass `SEEDED_RANDOM({ seed: state.seed }).getRandomValues` to `GET_RANDOM_INT_BETWEEN`, then store its `getSeed()` in the new state.
 
 ## Tests
 
-Only the game core's exported functions get tests. A test builds its state from `NEW_GAME()` with spreads (and a fixed `seed` when it draws), wraps it in `DEEP_FREEZE`, calls the exported function, and asserts on what comes back. The `Game` service, the scene and the UI are checked by hand in the browser: drive them with `scripts/browser.ts`, as `../.claude/skills/browser-check/SKILL.md` describes.
+Only the game core's exported functions get tests. A test builds its state from `NEW_GAME()` with spreads (and a fixed `seed` when it draws), its Appointments and Consultations with `fixture.ts`'s builders, wraps it in `DEEP_FREEZE`, calls the exported function, and asserts on what comes back. The `Game` service, the scene and the UI are checked by hand in the browser: drive them with `scripts/browser.ts`, as `../.claude/skills/browser-check/SKILL.md` describes.

@@ -4,9 +4,10 @@ import type { Ailment } from './ailment'
 import { AILMENT_BY_ID } from './ailment'
 import { BOOK_RETURN } from './booking'
 import type { Appointment, Consultation, ConsultationStep, GameState, Outcome, Patient } from './game-state'
-import { GET_LOCK_REASON } from './knowledge'
+import { GET_KNOWLEDGE_NEWS_LIST, GET_LOCK_REASON } from './knowledge'
 import type { MoveKind } from './move'
 import { MOVE_BY_ID } from './move'
+import { ADD_NOTIFICATIONS } from './notification'
 import { MAX_STRAIN, PICK_RETURN_AILMENT_ID } from './patient'
 import { SEEDED_RANDOM } from './seeded-random'
 import { DOES_A_CAUTION_APPLY, GET_TREATMENT_NAME, REMEDY_BY_ID, TECHNIQUE_BY_ID } from './treatment'
@@ -78,7 +79,8 @@ export function GET_SHOWN_MOVE_ID_LIST (_: { state: GameState }): string[] {
     .map(move => move.id)
 }
 
-const MAX_REPUTATION = 100
+// Reputation runs from 0 to this
+export const MAX_REPUTATION = 100
 
 // where each step's button goes: on to Diagnose, back to the Moves, back to change the Diagnosis; naming one goes on to Treat (DIAGNOSE)
 const STEP_BUTTON_TARGET: Partial<Record<ConsultationStep, ConsultationStep>> = { talk: 'diagnose', diagnose: 'talk', treat: 'diagnose' }
@@ -323,13 +325,14 @@ export function GET_TREAT_TECHNIQUE_ID_LIST (_: { state: GameState }): string[] 
  * @param _.state - The current state
  * @param _.patientId - The waiting Patient's id
  * @param _.treatmentId - The Remedy's or Technique's id
+ * @param _.now - The game time, in game milliseconds
  * @returns The reason, or '' when it can
  * @example
  * ```typescript
- * TREAT_BLOCKER({ state, patientId: 'patient-1', treatmentId: 'sage-infusion' }) // returns 'None in Stock' with no Sage infusion
+ * TREAT_BLOCKER({ state, patientId: 'patient-1', treatmentId: 'sage-infusion', now }) // returns 'None in Stock' with no Sage infusion
  * ```
  */
-export function TREAT_BLOCKER (_: { state: GameState, patientId: string, treatmentId: string }): string {
+export function TREAT_BLOCKER (_: { state: GameState, patientId: string, treatmentId: string, now: number }): string {
   const consultation = FIND_CONSULTATION(_)
   return !IS_SET(consultation)
     ? 'No such waiting Patient'
@@ -343,18 +346,19 @@ export function TREAT_BLOCKER (_: { state: GameState, patientId: string, treatme
 /**
  * Gives a waiting Patient one Remedy unit from Stock, used up whatever the Outcome, or teaches them a known Technique, using nothing,
  * on the Treat step, and moves on to the result card: Knowledge and Reputation move at once (GET_RESULT_CARD), Reputation clamped to 0–100,
- * and so does a Psychology Patient's Strain, by the Outcome; the Patient pays on leaving (END_CONSULTATION).
- * @param _ - The state, the Patient and the Treatment
+ * and so does a Psychology Patient's Strain, by the Outcome; each Knowledge step reached notifies (GET_KNOWLEDGE_NEWS_LIST); the Patient pays on leaving (END_CONSULTATION).
+ * @param _ - The state, the Patient, the Treatment and the time
  * @param _.state - The current state, never mutated
  * @param _.patientId - The waiting Patient's id
  * @param _.treatmentId - The Remedy's or Technique's id
+ * @param _.now - The game time, in game milliseconds: when the steps reached notify
  * @returns A new state, or the same state when TREAT_BLOCKER gives a reason
  * @example
  * ```typescript
- * TREAT({ state, patientId: 'patient-1', treatmentId: 'lemon-balm-infusion' }).consultationList[0].step // returns 'outcome'
+ * TREAT({ state, patientId: 'patient-1', treatmentId: 'lemon-balm-infusion', now }).consultationList[0].step // returns 'outcome'
  * ```
  */
-export function TREAT (_: { state: GameState, patientId: string, treatmentId: string }): GameState {
+export function TREAT (_: { state: GameState, patientId: string, treatmentId: string, now: number }): GameState {
   const treated = CHANGE_CONSULTATION({ ..._, change: { treatmentId: _.treatmentId, step: 'outcome' } })
   const card = GET_RESULT_CARD({ state: treated, patientId: _.patientId })
   const knowledge = { ...treated.knowledge }
@@ -367,7 +371,10 @@ export function TREAT (_: { state: GameState, patientId: string, treatmentId: st
   const stock = IS_SET(REMEDY_BY_ID[_.treatmentId]) ? { ...treated.stock, [_.treatmentId]: (treated.stock[_.treatmentId] ?? 0) - 1 } : treated.stock
   const strained = MOVE_STRAIN({ ..._, state: treated, event: IS_SET(card) ? STRAIN_EVENT[card.outcome] : 0 })
 
-  return TREAT_BLOCKER(_) === '' ? { ...strained, stock, knowledge, reputation } : _.state
+  const newsList = (card?.changeList ?? [])
+    .flatMap(change => GET_KNOWLEDGE_NEWS_LIST({ speciality: change.speciality, from: treated.knowledge[change.speciality], to: knowledge[change.speciality], at: _.now }))
+
+  return TREAT_BLOCKER(_) === '' ? ADD_NOTIFICATIONS({ state: { ...strained, stock, knowledge, reputation }, newsList }) : _.state
 }
 
 // the Specialities with a Reputation

@@ -1,7 +1,29 @@
 import { IS_SET } from 'cme-utils'
-import type { GameState } from './game-state'
+import type { GameState, NotificationNews } from './game-state'
 
-// the Notifications' rules (spec #19, Notifications); ADVANCE makes them
+// the Notifications' rules (spec #19, Notifications); ADVANCE and TREAT make them
+
+/**
+ * Adds an unread Notification for each piece of news, numbered on in the order given.
+ * @param _ - The state and the news
+ * @param _.state - The current state, never mutated
+ * @param _.newsList - What each Notification tells, and when
+ * @returns A new state, or the same state with no news
+ * @example
+ * ```typescript
+ * ADD_NOTIFICATIONS({ state: NEW_GAME(), newsList: [{ kind: 'parcel-delivered', at, patientId: null }] }).notificationList[0].id // returns 'notification-1'
+ * ```
+ */
+export function ADD_NOTIFICATIONS (_: { state: GameState, newsList: NotificationNews[] }): GameState {
+  const { state } = _
+  return _.newsList.length === 0
+    ? state
+    : {
+        ...state,
+        notificationList: [...state.notificationList, ...Array.from(_.newsList.entries(), ([index, news]) => ({ ...news, id: `notification-${state.notificationCount + index + 1}`, bRead: false }))],
+        notificationCount: state.notificationCount + _.newsList.length,
+      }
+}
 
 /**
  * Why a Notification can't be marked read.

@@ -1,7 +1,9 @@
 import { IS_SET, SORT_OBJECTS } from 'cme-utils'
 import { BOOK_DUE_REQUESTS, BRING_DUE_EMERGENCIES } from './booking'
 import { OPEN_CONSULTATION } from './consultation'
-import type { Appointment, GameState, Notification } from './game-state'
+import type { Appointment, Batch, GameState, NotificationNews } from './game-state'
+import { GET_KNOWLEDGE_NEWS_LIST } from './knowledge'
+import { ADD_NOTIFICATIONS } from './notification'
 import { SEEDED_RANDOM } from './seeded-random'
 import { ERASE_DUE_TRASH } from './trash'
 
@@ -10,7 +12,7 @@ import { ERASE_DUE_TRASH } from './trash'
  * each Order due becomes one Parcel at the front door, each booking request due books an Appointment or is lost (BOOK_DUE_REQUESTS),
  * each Emergency due comes or not (BRING_DUE_EMERGENCIES), and each Appointment whose hour has begun makes its Patient a waiting Patient,
  * their Consultation open with a random opening complaint (OPEN_CONSULTATION), and Trash items 30 game days old are erased (ERASE_DUE_TRASH);
- * each Appointment booked, Parcel delivered and Patient or Emergency arriving
+ * each Appointment booked, Parcel delivered, Patient or Emergency arriving, and Alchemy step a Batch reaches (GET_KNOWLEDGE_NEWS_LIST)
  * adds an unread Notification, in time order, a booking at `now`.
  * @param _ - The state and the time
  * @param _.state - The current state, never mutated
@@ -22,14 +24,15 @@ import { ERASE_DUE_TRASH } from './trash'
  * ```
  */
 export function ADVANCE (_: { state: GameState, now: number }): GameState {
-  // shortcut: finished Batches, delivered Orders and booking requests don't affect each other, and arrivals come after booking, which books
-  // an hour at least 2 h ahead; so one pass per kind keeps time order for now; sort all events by time once more depend on each other (#37's unlock Notifications)
+  // shortcut: finished Batches, delivered Orders and booking requests don't affect each other (Alchemy Knowledge unlocks no Ailment),
+  // and arrivals come after booking, which books an hour at least 2 h ahead; so one pass per kind keeps time order for now; sort all events by time once more depend on each other
   const booked = BOOK_DUE_REQUESTS(_)
   // the Appointments BOOK_DUE_REQUESTS just booked
   const bookedList = booked === _.state ? [] : booked.appointmentList.filter(appointment => !_.state.appointmentList.includes(appointment))
   // an Emergency coming adds its Appointment, already begun, which arrives below
   const state = ERASE_DUE_TRASH({ state: BRING_DUE_EMERGENCIES({ state: booked, now: _.now }), now: _.now })
   const dueBatchList = state.setupList.flatMap(setup => IS_SET(setup.batch) && setup.batch.endsAt <= _.now ? [setup.batch] : [])
+    .sort(SORT_OBJECTS({ on: (v: Batch) => v.endsAt, bPureNumeric: true }))
   const stock = { ...state.stock }
   for (const batch of dueBatchList) {
     stock[batch.outputId] = (stock[batch.outputId] ?? 0) + batch.quantity
@@ -46,19 +49,21 @@ export function ADVANCE (_: { state: GameState, now: number }): GameState {
     getRandomValues: random.getRandomValues,
   }))
 
-  const eventList = [
+  const newsList: NotificationNews[] = [
     ...bookedList.map(appointment => ({ kind: 'appointment-booked' as const, at: _.now, patientId: appointment.patientId })),
     ...dueOrderList.map(order => ({ kind: 'parcel-delivered' as const, at: order.arrivesAt, patientId: null })),
     ...arrivingList.map(appointment => ({ kind: appointment.bEmergency ? 'emergency-arrived' as const : 'patient-arrived' as const, at: appointment.at, patientId: appointment.patientId })),
+    // each Batch, in endsAt order, adds Alchemy +1
+    ...Array.from(dueBatchList.entries()).flatMap(([index, batch]) => GET_KNOWLEDGE_NEWS_LIST({ speciality: 'alchemy', from: state.knowledge.alchemy + index, to: state.knowledge.alchemy + index + 1, at: batch.endsAt })),
   ]
-    .sort(SORT_OBJECTS({ on: (v: Pick<Notification, 'at'>) => v.at, bPureNumeric: true }))
-  // in time order, numbered on
-  const notificationList = Array.from(eventList.entries(), ([index, each]): Notification => ({ ...each, id: `notification-${state.notificationCount + index + 1}`, bRead: false }))
+    .sort(SORT_OBJECTS({ on: (v: NotificationNews) => v.at, bPureNumeric: true }))
 
-  // every event but a finished Batch notifies
-  return dueBatchList.length === 0 && notificationList.length === 0
+  // every event notifies, but a finished Batch only through a step it reaches
+  return dueBatchList.length === 0 && newsList.length === 0
     ? state
-    : {
+    : ADD_NOTIFICATIONS({
+      newsList,
+      state: {
         ...state,
         seed: random.getSeed(),
         setupList: state.setupList.map(setup => IS_SET(setup.batch) && dueBatchList.includes(setup.batch) ? { ...setup, batch: null } : setup),
@@ -68,7 +73,6 @@ export function ADVANCE (_: { state: GameState, now: number }): GameState {
         parcelList: [...state.parcelList, ...dueOrderList.map(order => ({ contents: order.contents }))],
         appointmentList: state.appointmentList.map(appointment => arrivingList.includes(appointment) ? { ...appointment, bArrived: true } : appointment),
         consultationList: [...state.consultationList, ...openedList],
-        notificationList: [...state.notificationList, ...notificationList],
-        notificationCount: state.notificationCount + notificationList.length,
-      }
+      },
+    })
 }

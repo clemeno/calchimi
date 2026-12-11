@@ -6,6 +6,7 @@ import { MatButtonModule } from '@angular/material/button'
 import { MatIconModule } from '@angular/material/icon'
 import { IS_SET } from 'cme-utils'
 import { AgendaApp } from './agenda-app'
+import { CareerApp } from './career-app'
 import { BACKGROUND_LIST } from './game/background'
 import { PLANT_BY_ID, RESOURCE_BY_ID } from './game/plant'
 import { SETUP_BY_ID } from './game/process'
@@ -28,6 +29,7 @@ const APP_LIST: Array<{ screen: PhoneScreen, name: string, icon: string }> = [
   { screen: 'shop', name: 'Shop', icon: 'storefront' },
   { screen: 'agenda', name: 'Agenda', icon: 'event' },
   { screen: 'trash', name: 'Trash', icon: 'delete' },
+  { screen: 'career', name: 'Career', icon: 'school' },
   { screen: 'settings', name: 'Settings', icon: 'settings' },
 ]
 // the Stock app's groups, in order; a Seed's id is its plant's, and a Setup is counted until installed
@@ -45,7 +47,7 @@ const SWIPE_PX = 24
 // the held Smartphone: modal over the scene, which keeps running behind it; the app's keyboard handler drives its keys
 @Component({
   selector: 'app-phone',
-  imports: [AgendaApp, CdkTrapFocus, MatBadgeModule, MatButtonModule, MatIconModule, NotificationDrawer, SettingsApp, ShopApp, TrashApp],
+  imports: [AgendaApp, CareerApp, CdkTrapFocus, MatBadgeModule, MatButtonModule, MatIconModule, NotificationDrawer, SettingsApp, ShopApp, TrashApp],
   template: `
     <div class="scrim"></div>
     @if (screenClass() === 'wide') {
@@ -106,6 +108,9 @@ const SWIPE_PX = 24
             }
             @case ('trash') {
               <app-trash-app />
+            }
+            @case ('career') {
+              <app-career-app />
             }
             @case ('settings') {
               <app-settings-app />

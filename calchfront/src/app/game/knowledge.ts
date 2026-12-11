@@ -1,5 +1,5 @@
-import { GET_OBJECT_ENTRY_LIST, IS_SET } from 'cme-utils'
-import type { GameState } from './game-state'
+import { GET_OBJECT_ENTRY_LIST, IGNORE_DUPLICATES, IS_SET } from 'cme-utils'
+import type { GameState, NotificationNews } from './game-state'
 import { PROCESS_BY_ID } from './process'
 
 export type Speciality = 'alchemy' | 'pharmacy' | 'medicine' | 'psychology'
@@ -94,4 +94,48 @@ export function GET_LOCK_REASON (_: { state: GameState, kind: UnlockKind | 'setu
   const bUnlocked = IS_SET(unlock) && _.state.knowledge[unlock.speciality] >= unlock.knowledge
 
   return !IS_SET(unlock) ? 'Unknown' : bUnlocked ? '' : `Needs ${SPECIALITY_NAME[unlock.speciality]} Knowledge ${unlock.knowledge}`
+}
+
+/**
+ * What a Knowledge gain in one Speciality tells: each step it reaches, in order, then the Rank title the step brings, if any.
+ * @param _ - The Speciality, the gain and its time
+ * @param _.speciality - The Speciality gaining Knowledge
+ * @param _.from - Its Knowledge before
+ * @param _.to - Its Knowledge after
+ * @param _.at - When, game milliseconds
+ * @returns The news for ADD_NOTIFICATIONS, in step order
+ * @example
+ * ```typescript
+ * GET_KNOWLEDGE_NEWS_LIST({ speciality: 'alchemy', from: 11, to: 12, at }).map(news => news.kind) // returns ['knowledge-step', 'rank-title']
+ * ```
+ */
+export function GET_KNOWLEDGE_NEWS_LIST (_: { speciality: Speciality, from: number, to: number, at: number }): NotificationNews[] {
+  return UNLOCK_LIST
+    .filter(unlock => unlock.speciality === _.speciality && unlock.knowledge > _.from && unlock.knowledge <= _.to)
+    // one step Notification for all of a step's unlocks; the table lists its Rank title last
+    .filter(IGNORE_DUPLICATES((v: Unlock) => `${v.kind === 'rank' ? 'rank' : 'step'}@${v.knowledge}`))
+    .map(unlock => ({ kind: unlock.kind === 'rank' ? 'rank-title' : 'knowledge-step', speciality: _.speciality, knowledge: unlock.knowledge, at: _.at }))
+}
+
+/**
+ * Where one Speciality's Knowledge stands, as Career shows it: the Rank title reached, and the Knowledge steps around it.
+ * @param _ - The Speciality and its Knowledge
+ * @param _.speciality - The Speciality
+ * @param _.knowledge - Its Knowledge
+ * @returns The Rank title's name, the last step reached, and the next step, null past the last
+ * @example
+ * ```typescript
+ * GET_KNOWLEDGE_STANDING({ speciality: 'pharmacy', knowledge: 12 }) // returns { rankTitle: 'Apothecary', lastStep: 11, nextStep: 13 }
+ * ```
+ */
+export function GET_KNOWLEDGE_STANDING (_: { speciality: Speciality, knowledge: number }): { rankTitle: string, lastStep: number, nextStep: number | null } {
+  const reachedList = UNLOCK_LIST.filter(unlock => unlock.speciality === _.speciality && unlock.knowledge <= _.knowledge)
+  const rank = reachedList.filter(unlock => unlock.kind === 'rank').at(-1)
+
+  return {
+    rankTitle: RANK_TITLE_NAME[rank?.id ?? ''] ?? '',
+    // every Speciality unlocks something at Knowledge 0
+    lastStep: reachedList.at(-1)?.knowledge ?? 0,
+    nextStep: UNLOCK_LIST.find(unlock => unlock.speciality === _.speciality && unlock.knowledge > _.knowledge)?.knowledge ?? null,
+  }
 }

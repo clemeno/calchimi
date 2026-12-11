@@ -96,4 +96,19 @@ describe('ADVANCE', () => {
       dried.stock,
     ]).toEqual([true, 1, true, 2, { 'fresh-peppermint': 0, 'dried-chamomile': 0, 'chamomile-infusion': 1, 'dried-peppermint': 6 }])
   })
+
+  it('notifies the Alchemy step a Batch reaches, and its Rank title, at its endsAt, in time order with the other news', () => {
+    const state = LAB_STATE({ stock: { 'fresh-peppermint': 1, 'dried-chamomile': 1 }, alchemy: 11 })
+    const { now } = state
+    const drying = START_BATCH({ state, now, setupId: 'drying-rack', processId: 'drying', inputId: 'fresh-peppermint', quantity: 1 })
+    const busy = START_BATCH({ state: drying, now, setupId: 'teapot', processId: 'infusion', inputId: 'dried-chamomile', quantity: 1 })
+    const ordered = DEEP_FREEZE<GameState>({ ...busy, orderList: [{ contents: { thyme: 1 }, arrivesAt: now + HOUR_MS }] })
+    const { knowledge, notificationList, notificationCount } = ADVANCE({ state: ordered, now: now + 2 * HOUR_MS })
+
+    expect([knowledge.alchemy, notificationCount, notificationList]).toEqual([13, 3, [
+      { id: 'notification-1', kind: 'knowledge-step', speciality: 'alchemy', knowledge: 12, at: now + 0.5 * HOUR_MS, bRead: false },
+      { id: 'notification-2', kind: 'rank-title', speciality: 'alchemy', knowledge: 12, at: now + 0.5 * HOUR_MS, bRead: false },
+      { id: 'notification-3', kind: 'parcel-delivered', patientId: null, at: now + HOUR_MS, bRead: false },
+    ]])
+  })
 })

@@ -36,6 +36,10 @@ _Avoid_: General practice, GP (as a Speciality name)
 How much the PC has learned in one Speciality; it only grows, and unlocks what they can do in it.
 _Avoid_: XP, level, skill
 
+**Knowledge step**:
+A Knowledge value at which something unlocks in a Speciality (spec #19's unlock table); reaching one brings a Notification listing what it unlocks.
+_Avoid_: Level, threshold
+
 **Reputation**:
 How much the town trusts the PC in one Speciality; it rises and falls with each Treatment and Diagnosis, and drives how many Patients come and with which Ailments.
 _Avoid_: Fame, popularity

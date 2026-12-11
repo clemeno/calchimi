@@ -2,7 +2,7 @@ import { AILMENT_BY_ID } from './ailment'
 import { DEEP_FREEZE } from './deep-freeze'
 import { NEW_GAME } from './game-state'
 import type { UnlockKind } from './knowledge'
-import { GET_LOCK_REASON, RANK_TITLE_NAME, UNLOCK_LIST } from './knowledge'
+import { GET_KNOWLEDGE_NEWS_LIST, GET_KNOWLEDGE_STANDING, GET_LOCK_REASON, RANK_TITLE_NAME, UNLOCK_LIST } from './knowledge'
 import { PLANT_BY_ID } from './plant'
 import { PROCESS_BY_ID } from './process'
 import { TECHNIQUE_BY_ID } from './treatment'
@@ -46,6 +46,40 @@ describe('GET_LOCK_REASON', () => {
       Object.keys(TECHNIQUE_BY_ID).sort(),
       Object.keys(RANK_TITLE_NAME).sort(),
       ['ask', 'examine', 'talk'],
+    ])
+  })
+})
+
+describe('GET_KNOWLEDGE_NEWS_LIST', () => {
+  it('brings each Rank title at its step of the table, once, from Knowledge 0 to 30', () => {
+    const specialityList = ['alchemy', 'pharmacy', 'medicine', 'psychology'] as const
+    const rankListList = specialityList.map(speciality => GET_KNOWLEDGE_NEWS_LIST({ speciality, from: 0, to: 30, at: 0 })
+      .flatMap(news => news.kind === 'rank-title' ? [news.knowledge] : []))
+
+    expect(rankListList).toEqual([[12, 24], [11, 20], [14, 30], [8, 17]])
+  })
+
+  it('tells each step reached once, listing its unlocks, then its Rank title, at the given time', () => {
+    expect(GET_KNOWLEDGE_NEWS_LIST({ speciality: 'pharmacy', from: 9, to: 13, at: 5 })).toEqual([
+      { kind: 'knowledge-step', speciality: 'pharmacy', knowledge: 11, at: 5 },
+      { kind: 'rank-title', speciality: 'pharmacy', knowledge: 11, at: 5 },
+      { kind: 'knowledge-step', speciality: 'pharmacy', knowledge: 13, at: 5 },
+    ])
+  })
+
+  it('tells nothing for a gain reaching no step, or for none', () => {
+    expect([[3, 4], [5, 5]].map(([from, to]) => GET_KNOWLEDGE_NEWS_LIST({ speciality: 'pharmacy', from, to, at: 0 }))).toEqual([[], []])
+  })
+})
+
+describe('GET_KNOWLEDGE_STANDING', () => {
+  it('gives the Rank title reached and the steps around the Knowledge, none next past the last', () => {
+    const inputList = [{ speciality: 'psychology', knowledge: 0 }, { speciality: 'pharmacy', knowledge: 12 }, { speciality: 'alchemy', knowledge: 30 }] as const
+
+    expect(inputList.map(GET_KNOWLEDGE_STANDING)).toEqual([
+      { rankTitle: 'Listener', lastStep: 0, nextStep: 2 },
+      { rankTitle: 'Apothecary', lastStep: 11, nextStep: 13 },
+      { rankTitle: 'Alchemist', lastStep: 24, nextStep: null },
     ])
   })
 })

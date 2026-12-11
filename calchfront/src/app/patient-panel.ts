@@ -312,7 +312,7 @@ export class PatientPanel {
   }
 
   protected treat (v: string): void {
-    this.game.state.update(state => TREAT({ state, patientId: this.patientId(), treatmentId: v }))
+    this.game.state.update(state => TREAT({ state, patientId: this.patientId(), treatmentId: v, now: this.game.now }))
   }
 
   protected comeBackLater (): void {

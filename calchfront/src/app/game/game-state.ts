@@ -112,20 +112,28 @@ export interface Consultation {
   step: ConsultationStep
 }
 
-// what a Notification tells (spec #19, Notifications); unlocks and Rank titles join with their tickets
-export type NotificationKind = 'appointment-booked' | 'patient-arrived' | 'emergency-arrived' | 'parcel-delivered'
-
-// a message on the Smartphone: unread until selected, then dimmed until removed
-export interface Notification {
-  // `notification-1`, `notification-2`… in the order made
-  id: string
-  kind: NotificationKind
-  // when it came, game milliseconds
-  at: number
-  bRead: boolean
-  // the Appointment's Patient; null for a Parcel
+// what an Appointment's or a Parcel's Notification tells: the Appointment's Patient, null for a Parcel
+export interface PatientNews {
+  kind: 'appointment-booked' | 'patient-arrived' | 'emergency-arrived' | 'parcel-delivered'
   patientId: string | null
 }
+
+// what a Knowledge step's Notification tells, or the Rank title the step brings: the Speciality and the step's Knowledge
+export interface KnowledgeNews {
+  kind: 'knowledge-step' | 'rank-title'
+  speciality: Speciality
+  knowledge: number
+}
+
+// what a Notification tells, and when, game milliseconds (spec #19, Notifications)
+export type NotificationNews = { at: number } & (PatientNews | KnowledgeNews)
+
+// a message on the Smartphone: unread until selected, then dimmed until removed
+export type Notification = {
+  // `notification-1`, `notification-2`… in the order made
+  id: string
+  bRead: boolean
+} & NotificationNews
 
 // a removed Notification or Agenda event in the Trash, restorable until ADVANCE erases it, 30 game days after trashedAt
 export type TrashItem = {

@@ -9,6 +9,7 @@ import { NEW_GAME } from './game-state'
 import { MOVE_BY_ID } from './move'
 import { FIND_RETURN_HOUR } from './booking'
 
+const HOUR_MS = 3_600_000
 const START = NEW_GAME()
 const ADA = PATIENT({ id: 'patient-1', firstName: 'Ada', age: 34, tintHue: 200, ailmentId: 'sore-throat' })
 const BEN = PATIENT({ id: 'patient-2', sex: 'male', firstName: 'Ben', age: 40, bDaisyAllergy: true, modelId: 'rogue', tintHue: 20, ailmentId: 'mild-stress' })
@@ -220,7 +221,7 @@ const TREATING = DEEP_FREEZE<GameState>({
 
 describe('TREAT', () => {
   it('gives one unit of the Remedy and moves on to the Outcome', () => {
-    const state = DEEP_FREEZE<GameState>(TREAT({ state: TREATING, patientId: 'patient-3', treatmentId: 'lemon-balm-infusion' }))
+    const state = DEEP_FREEZE<GameState>(TREAT({ state: TREATING, patientId: 'patient-3', treatmentId: 'lemon-balm-infusion', now: START.now }))
 
     expect([state.stock, state.consultationList]).toEqual([
       { 'lemon-balm-infusion': 1, 'peppermint-infusion': 1 },
@@ -232,16 +233,16 @@ describe('TREAT', () => {
     // used for Chesty cough only: wrong for Mild stress
     const state = DEEP_FREEZE<GameState>({ ...TREATING, stock: { 'thyme-infusion': 1 } })
 
-    expect(TREAT({ state, patientId: 'patient-3', treatmentId: 'thyme-infusion' }).stock).toEqual({ 'thyme-infusion': 0 })
+    expect(TREAT({ state, patientId: 'patient-3', treatmentId: 'thyme-infusion', now: START.now }).stock).toEqual({ 'thyme-infusion': 0 })
   })
 
   it('is blocked for a Patient not waiting, off the Treat step, an unknown Remedy or one not in Stock, with the reason, changing nothing', () => {
     const inputList = [
-      { state: TREATING, patientId: 'patient-1', treatmentId: 'lemon-balm-infusion' },
-      { state: WAITING, patientId: 'patient-2', treatmentId: 'lemon-balm-infusion' },
-      { state: TREATING, patientId: 'patient-3', treatmentId: 'hot-water-bottle' },
-      { state: TREATING, patientId: 'patient-3', treatmentId: 'sage-infusion' },
-      { state: TREATING, patientId: 'patient-3', treatmentId: 'breaking-tasks-into-chunks' },
+      { state: TREATING, patientId: 'patient-1', treatmentId: 'lemon-balm-infusion', now: START.now },
+      { state: WAITING, patientId: 'patient-2', treatmentId: 'lemon-balm-infusion', now: START.now },
+      { state: TREATING, patientId: 'patient-3', treatmentId: 'hot-water-bottle', now: START.now },
+      { state: TREATING, patientId: 'patient-3', treatmentId: 'sage-infusion', now: START.now },
+      { state: TREATING, patientId: 'patient-3', treatmentId: 'breaking-tasks-into-chunks', now: START.now },
     ]
 
     expect(inputList.map(input => [TREAT_BLOCKER(input), TREAT(input) === input.state])).toEqual([
@@ -254,7 +255,7 @@ describe('TREAT', () => {
   })
 
   it('teaches a Technique, using no Stock, and moves on to the Outcome', () => {
-    const state = TREAT({ state: TREATING, patientId: 'patient-3', treatmentId: 'breathing-exercise' })
+    const state = TREAT({ state: TREATING, patientId: 'patient-3', treatmentId: 'breathing-exercise', now: START.now })
 
     expect([state.stock, state.consultationList]).toEqual([TREATING.stock, [{ ...CLEO_TREATING, treatmentId: 'breathing-exercise', step: 'outcome' }]])
   })
@@ -262,7 +263,7 @@ describe('TREAT', () => {
 
 describe('GET_RESULT_CARD', () => {
   it('gives the spec\'s example: Mild stress, diagnosed as Trouble sleeping, given Lemon balm infusion, is right, Pharmacy +2 and Psychology −4', () => {
-    const state = DEEP_FREEZE<GameState>(TREAT({ state: TREATING, patientId: 'patient-3', treatmentId: 'lemon-balm-infusion' }))
+    const state = DEEP_FREEZE<GameState>(TREAT({ state: TREATING, patientId: 'patient-3', treatmentId: 'lemon-balm-infusion', now: START.now }))
 
     expect(GET_RESULT_CARD({ state, patientId: 'patient-3' })).toEqual({
       outcome: 'right',
@@ -284,7 +285,7 @@ describe('GET_RESULT_CARD', () => {
 function OUTCOME_OF (_: { change: Partial<Patient>, treatmentId: string }): string | undefined {
   // every Technique known
   const state = DEEP_FREEZE<GameState>({ ...TREATING, knowledge: { ...START.knowledge, psychology: 17 }, stock: { [_.treatmentId]: 1 }, patientList: [{ ...CLEO, ..._.change }] })
-  return GET_RESULT_CARD({ state: DEEP_FREEZE<GameState>(TREAT({ state, patientId: 'patient-3', treatmentId: _.treatmentId })), patientId: 'patient-3' })?.outcome
+  return GET_RESULT_CARD({ state: DEEP_FREEZE<GameState>(TREAT({ state, patientId: 'patient-3', treatmentId: _.treatmentId, now: START.now })), patientId: 'patient-3' })?.outcome
 }
 
 describe('the Outcome', () => {
@@ -324,9 +325,27 @@ describe('the Outcome', () => {
 })
 
 describe('TREAT: Knowledge and Reputation', () => {
+  it('notifies each Knowledge step reached, one per step, even two at once: the Treatment\'s, then the Diagnosis\'s', () => {
+    const state = DEEP_FREEZE<GameState>({
+      ...TREATING,
+      knowledge: { ...START.knowledge, pharmacy: 2, medicine: 1 },
+      stock: { 'lavender-infusion': 1 },
+      patientList: [{ ...CLEO, ailmentId: 'indigestion' }],
+      consultationList: [{ ...CLEO_TREATING, diagnosisId: 'indigestion' }],
+    })
+    const now = START.now + HOUR_MS
+    // Pharmacy 2 → 3, Medicine 1 → 3
+    const { notificationList, notificationCount } = TREAT({ state, patientId: 'patient-3', treatmentId: 'lavender-infusion', now })
+
+    expect([notificationCount, notificationList]).toEqual([2, [
+      { id: 'notification-1', kind: 'knowledge-step', speciality: 'pharmacy', knowledge: 3, at: now, bRead: false },
+      { id: 'notification-2', kind: 'knowledge-step', speciality: 'medicine', knowledge: 3, at: now, bRead: false },
+    ]])
+  })
+
   it('moves them at once, Reputation clamped to 0–100, and pays nothing yet', () => {
     const state = DEEP_FREEZE<GameState>({ ...TREATING, knowledge: { ...START.knowledge, pharmacy: 3, psychology: 1 }, reputation: { pharmacy: 99, medicine: 50, psychology: 2 } })
-    const treated = TREAT({ state, patientId: 'patient-3', treatmentId: 'lemon-balm-infusion' })
+    const treated = TREAT({ state, patientId: 'patient-3', treatmentId: 'lemon-balm-infusion', now: START.now })
 
     expect([treated.knowledge, treated.reputation, treated.coins]).toEqual([
       { alchemy: 0, pharmacy: 4, medicine: 0, psychology: 2 },
@@ -344,7 +363,7 @@ describe('TREAT: Knowledge and Reputation', () => {
       consultationList: [{ ...CLEO_TREATING, diagnosisId: 'indigestion' }],
     })
     // used for Mild stress, which shares Tummy ache with Indigestion: partial
-    const treated = TREAT({ state, patientId: 'patient-3', treatmentId: 'lavender-infusion' })
+    const treated = TREAT({ state, patientId: 'patient-3', treatmentId: 'lavender-infusion', now: START.now })
 
     expect([treated.knowledge, treated.reputation]).toEqual([{ alchemy: 0, pharmacy: 1, medicine: 2, psychology: 0 }, { pharmacy: 20, medicine: 22, psychology: 20 }])
   })
@@ -356,6 +375,7 @@ describe('TREAT: Knowledge and Reputation', () => {
       state: DEEP_FREEZE<GameState>({ ...state, patientList: [{ ...CLEO, ailmentId }], consultationList: [{ ...CLEO_TREATING, diagnosisId: ailmentId }] }),
       patientId: 'patient-3',
       treatmentId: 'breathing-exercise',
+      now: START.now,
     }))
 
     expect(treatedList.map(treated => [GET_RESULT_CARD({ state: DEEP_FREEZE<GameState>(treated), patientId: 'patient-3' })?.changeList, treated.knowledge, treated.reputation])).toEqual([
@@ -383,12 +403,12 @@ function PAY_OF (_: { ailmentId: string, treatmentId: string, bEmergency: boolea
     patientList: [{ ...CLEO, ailmentId: _.ailmentId }],
     appointmentList: [APPOINTMENT({ patientId: 'patient-3', at: START.now, bArrived: true, bEmergency: _.bEmergency })],
   })
-  return END_CONSULTATION({ state: DEEP_FREEZE<GameState>(TREAT({ state, patientId: 'patient-3', treatmentId: _.treatmentId })), patientId: 'patient-3', now: START.now }).coins - START.coins
+  return END_CONSULTATION({ state: DEEP_FREEZE<GameState>(TREAT({ state, patientId: 'patient-3', treatmentId: _.treatmentId, now: START.now })), patientId: 'patient-3', now: START.now }).coins - START.coins
 }
 
 describe('END_CONSULTATION', () => {
   it('lets the Patient leave, "Done" on the result card: they stop waiting', () => {
-    const state = DEEP_FREEZE<GameState>(TREAT({ state: DEEP_FREEZE<GameState>({ ...TREATING, consultationList: [ADA_TALKING, CLEO_TREATING] }), patientId: 'patient-3', treatmentId: 'lemon-balm-infusion' }))
+    const state = DEEP_FREEZE<GameState>(TREAT({ state: DEEP_FREEZE<GameState>({ ...TREATING, consultationList: [ADA_TALKING, CLEO_TREATING] }), patientId: 'patient-3', treatmentId: 'lemon-balm-infusion', now: START.now }))
 
     expect(END_CONSULTATION({ state, patientId: 'patient-3', now: START.now }).consultationList).toEqual([ADA_TALKING])
   })
@@ -423,7 +443,7 @@ describe('END_CONSULTATION', () => {
 function STRAIN_LIST_AFTER (_: { strain: number, treatmentId: string | null }): number[] {
   return Array.from(Array(1000).keys(), seed => {
     const state = DEEP_FREEZE<GameState>({ ...TREATING, seed, stock: { 'peppermint-infusion': 1, 'thyme-infusion': 1 }, patientList: [{ ...CLEO, strain: _.strain }] })
-    const after = IS_SET(_.treatmentId) ? TREAT({ state, patientId: 'patient-3', treatmentId: _.treatmentId }) : COME_BACK_LATER({ state, patientId: 'patient-3' })
+    const after = IS_SET(_.treatmentId) ? TREAT({ state, patientId: 'patient-3', treatmentId: _.treatmentId, now: START.now }) : COME_BACK_LATER({ state, patientId: 'patient-3' })
     return after.patientList[0].strain
   })
 }
@@ -544,7 +564,7 @@ describe('GET_TREAT_TECHNIQUE_ID_LIST', () => {
 
 describe('GET_TRANSCRIPT: the Treatment', () => {
   it('ends with the Treatment as a note, after the Diagnosis', () => {
-    const state = DEEP_FREEZE<GameState>(TREAT({ state: TREATING, patientId: 'patient-3', treatmentId: 'lemon-balm-infusion' }))
+    const state = DEEP_FREEZE<GameState>(TREAT({ state: TREATING, patientId: 'patient-3', treatmentId: 'lemon-balm-infusion', now: START.now }))
 
     expect(GET_TRANSCRIPT({ state, patientId: 'patient-3' }).slice(-2)).toEqual([
       { who: 'note', kind: null, text: 'Diagnosis: Trouble sleeping' },
@@ -553,7 +573,7 @@ describe('GET_TRANSCRIPT: the Treatment', () => {
   })
 
   it('names a Technique too', () => {
-    const state = DEEP_FREEZE<GameState>(TREAT({ state: TREATING, patientId: 'patient-3', treatmentId: 'breathing-exercise' }))
+    const state = DEEP_FREEZE<GameState>(TREAT({ state: TREATING, patientId: 'patient-3', treatmentId: 'breathing-exercise', now: START.now }))
 
     expect(GET_TRANSCRIPT({ state, patientId: 'patient-3' }).at(-1)).toEqual({ who: 'note', kind: null, text: 'Treatment: Breathing exercise' })
   })
@@ -568,7 +588,7 @@ function DONE_AFTER (_: { strain: number, treatmentId: string, knowledge?: GameS
     stock: { 'thyme-infusion': 1 },
     patientList: [ADA, BEN, { ...CLEO, strain: _.strain }],
   })
-  return END_CONSULTATION({ state: DEEP_FREEZE<GameState>(TREAT({ state, patientId: 'patient-3', treatmentId: _.treatmentId })), patientId: 'patient-3', now: START.now })
+  return END_CONSULTATION({ state: DEEP_FREEZE<GameState>(TREAT({ state, patientId: 'patient-3', treatmentId: _.treatmentId, now: START.now })), patientId: 'patient-3', now: START.now })
 }
 
 // Cleo, from this Strain, given this Treatment
@@ -577,6 +597,7 @@ function TREATED (_: { strain: number, treatmentId: string }): GameState {
     state: DEEP_FREEZE<GameState>({ ...TREATING, patientList: [{ ...CLEO, strain: _.strain }], stock: { 'thyme-infusion': 1 } }),
     patientId: 'patient-3',
     treatmentId: _.treatmentId,
+    now: START.now,
   }))
 }
 
@@ -611,7 +632,12 @@ describe('END_CONSULTATION: the return', () => {
     const returning = DONE_AFTER({ strain: 3, treatmentId: 'thyme-infusion' })
     const done = DONE_AFTER({ strain: 1, treatmentId: 'breathing-exercise' })
 
-    expect([returning, done].map(state => [state.appointmentList.slice(BEFORE_RETURN.appointmentList.length), state.nextRequestAt, state.notificationList])).toEqual([
+    // a Knowledge step may notify, a booking doesn't
+    expect([returning, done].map(state => [
+      state.appointmentList.slice(BEFORE_RETURN.appointmentList.length),
+      state.nextRequestAt,
+      state.notificationList.filter(notification => notification.kind === 'appointment-booked'),
+    ])).toEqual([
       [[APPOINTMENT({ patientId: 'patient-3', at: Date.UTC(2027, 0, 4, 10) })], BEFORE_RETURN.nextRequestAt, []],
       [[], BEFORE_RETURN.nextRequestAt, []],
     ])

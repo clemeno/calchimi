@@ -118,13 +118,13 @@ describe('ADVANCE: Emergencies', () => {
       ailmentIdList: patientList.map(patient => patient.ailmentId),
       appointmentList,
       waitingPatientIdList: consultationList.map(consultation => consultation.patientId),
-      notificationList: notificationList.map(notification => [notification.kind, notification.at, notification.patientId]),
+      notificationList: notificationList.map(({ id, bRead, ...news }) => news),
       emergencyAtList,
     }).toEqual({
       ailmentIdList: ['minor-cuts-and-grazes'],
       appointmentList: [APPOINTMENT({ patientId: 'patient-1', at, bArrived: true, bEmergency: true })],
       waitingPatientIdList: ['patient-1'],
-      notificationList: [['emergency-arrived', at, 'patient-1']],
+      notificationList: [{ kind: 'emergency-arrived', at, patientId: 'patient-1' }],
       emergencyAtList: [],
     })
   })

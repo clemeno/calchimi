@@ -23,7 +23,7 @@ export interface PanelTarget {
 export const PANEL_KIND_LIST = ['bed', 'setup', 'parcel', 'couch', 'calendar', 'patient']
 
 // where the Smartphone is: at the belt, or held on one of its screens (spec #19, Smartphone behavior)
-export type PhoneScreen = 'holstered' | 'locked' | 'home' | 'drawer' | 'stock' | 'shop' | 'agenda' | 'trash' | 'settings'
+export type PhoneScreen = 'holstered' | 'locked' | 'home' | 'drawer' | 'stock' | 'shop' | 'agenda' | 'trash' | 'career' | 'settings'
 
 // the Shop's tabs (spec #19, Smartphone behavior)
 export type ShopTab = 'seeds' | 'setups' | 'orders'

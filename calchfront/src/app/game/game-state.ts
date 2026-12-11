@@ -127,6 +127,13 @@ export interface Notification {
   patientId: string | null
 }
 
+// a removed Notification or Agenda event in the Trash, restorable until ADVANCE erases it, 30 game days after trashedAt
+export type TrashItem = {
+  // the Notification's id, or the Agenda event's Patient and hour
+  id: string
+  trashedAt: number
+} & ({ kind: 'notification', notification: Notification } | { kind: 'agenda-event', appointment: Appointment })
+
 // everything the game keeps, and nothing else: one plain JSON-serializable object (ADR 0002)
 export interface GameState {
   // game milliseconds since the Unix epoch, read in UTC (ADR 0003); set by NEW_GAME and SLEEP only, so stale between frames:
@@ -168,6 +175,8 @@ export interface GameState {
   notificationList: Notification[]
   // every Notification ever made, removed ones included: the next is `notification-${notificationCount + 1}`
   notificationCount: number
+  // oldest first
+  trashList: TrashItem[]
 }
 
 const START_NOW = Date.UTC(2027, 0, 1, 8)
@@ -213,5 +222,6 @@ export function NEW_GAME (): GameState {
     nextEmergencyWeekAt: START_NOW,
     notificationList: [],
     notificationCount: 0,
+    trashList: [],
   }
 }

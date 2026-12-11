@@ -17,6 +17,7 @@ import { FORMAT_GAME_DATE, FORMAT_GAME_TIME } from './game-time'
 import { GET_NOTIFICATION_LINE_LIST, NotificationDrawer } from './notification-drawer'
 import { SettingsApp } from './settings-app'
 import { ShopApp } from './shop-app'
+import { TrashApp } from './trash-app'
 
 // the screen classes (spec #19, HUD and panels): narrow under 600 px wide, short under 480 px high, wide otherwise
 export type ScreenClass = 'narrow' | 'short' | 'wide'
@@ -26,6 +27,7 @@ const APP_LIST: Array<{ screen: PhoneScreen, name: string, icon: string }> = [
   { screen: 'stock', name: 'Stock', icon: 'inventory_2' },
   { screen: 'shop', name: 'Shop', icon: 'storefront' },
   { screen: 'agenda', name: 'Agenda', icon: 'event' },
+  { screen: 'trash', name: 'Trash', icon: 'delete' },
   { screen: 'settings', name: 'Settings', icon: 'settings' },
 ]
 // the Stock app's groups, in order; a Seed's id is its plant's, and a Setup is counted until installed
@@ -43,7 +45,7 @@ const SWIPE_PX = 24
 // the held Smartphone: modal over the scene, which keeps running behind it; the app's keyboard handler drives its keys
 @Component({
   selector: 'app-phone',
-  imports: [AgendaApp, CdkTrapFocus, MatBadgeModule, MatButtonModule, MatIconModule, NotificationDrawer, SettingsApp, ShopApp],
+  imports: [AgendaApp, CdkTrapFocus, MatBadgeModule, MatButtonModule, MatIconModule, NotificationDrawer, SettingsApp, ShopApp, TrashApp],
   template: `
     <div class="scrim"></div>
     @if (screenClass() === 'wide') {
@@ -101,6 +103,9 @@ const SWIPE_PX = 24
             }
             @case ('agenda') {
               <app-agenda-app />
+            }
+            @case ('trash') {
+              <app-trash-app />
             }
             @case ('settings') {
               <app-settings-app />

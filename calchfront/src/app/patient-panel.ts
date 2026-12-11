@@ -6,7 +6,7 @@ import { MatIconModule } from '@angular/material/icon'
 import { IS_SET } from 'cme-utils'
 import { AILMENT_BY_ID } from './game/ailment'
 import { FIND_RETURN_HOUR } from './game/booking'
-import { COME_BACK_LATER, DIAGNOSE, END_CONSULTATION, GET_NAMEABLE_AILMENT_ID_LIST, GET_RESULT_CARD, GET_SHOWN_MOVE_ID_LIST, GET_TRANSCRIPT, GET_TREAT_REMEDY_ID_LIST, GET_TREAT_TECHNIQUE_ID_LIST, GO_TO_CONSULTATION_STEP, MAKE_MOVE, TREAT, WILL_COME_BACK } from './game/consultation'
+import { COME_BACK_LATER, DIAGNOSE, END_CONSULTATION, FIND_CONSULTATION_APPOINTMENT, GET_NAMEABLE_AILMENT_ID_LIST, GET_RESULT_CARD, GET_SHOWN_MOVE_ID_LIST, GET_TRANSCRIPT, GET_TREAT_REMEDY_ID_LIST, GET_TREAT_TECHNIQUE_ID_LIST, GO_TO_CONSULTATION_STEP, MAKE_MOVE, TREAT, WILL_COME_BACK } from './game/consultation'
 import type { ConsultationStep, Outcome } from './game/game-state'
 import { SPECIALITY_NAME } from './game/knowledge'
 import type { MoveKind } from './game/move'
@@ -196,9 +196,10 @@ export class PatientPanel {
   protected readonly patient = computed(() => this.game.state().patientList.find(patient => patient.id === this.patientId()))
   private readonly consultation = computed(() => this.game.state().consultationList.find(consultation => consultation.patientId === this.patientId()))
   protected readonly step = computed(() => this.consultation()?.step)
-  // their Appointments begun, this one last
-  private readonly arrivedList = computed(() => this.game.state().appointmentList.filter(appointment => appointment.patientId === this.patientId() && appointment.bArrived))
-  protected readonly visitNumber = computed(() => this.arrivedList().length)
+  // the Appointment they came for
+  private readonly appointment = computed(() => FIND_CONSULTATION_APPOINTMENT({ state: this.game.state(), patientId: this.patientId() }))
+  // past Agenda events can go to the Trash, so the count comes from their past Consultations
+  protected readonly visitNumber = computed(() => (this.patient()?.pastConsultationList.length ?? 0) + 1)
   // the past Consultations, oldest first, numbered by the list: a Come back later one doesn't give the Ailment away
   protected readonly pastList = computed(() => (this.patient()?.pastConsultationList ?? []).map(past => IS_SET(past.treatmentId) && IS_SET(past.outcome)
     ? `${FORMAT_GAME_DATE(past.at)} · ${AILMENT_BY_ID[past.ailmentId]?.name ?? past.ailmentId} · ${GET_TREATMENT_NAME(past.treatmentId)} · ${OUTCOME_NAME[past.outcome]}`
@@ -209,7 +210,7 @@ export class PatientPanel {
 
   // 'Appointment 10:00', or 'Emergency'
   protected readonly arrivalText = computed(() => {
-    const appointment = this.arrivedList().at(-1)
+    const appointment = this.appointment()
     return appointment?.bEmergency === true ? 'Emergency' : `Appointment ${IS_SET(appointment) ? FORMAT_GAME_TIME(appointment.at) : ''}`
   })
 

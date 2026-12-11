@@ -3,12 +3,14 @@ import { BOOK_DUE_REQUESTS, BRING_DUE_EMERGENCIES } from './booking'
 import { OPEN_CONSULTATION } from './consultation'
 import type { Appointment, GameState, Notification } from './game-state'
 import { SEEDED_RANDOM } from './seeded-random'
+import { ERASE_DUE_TRASH } from './trash'
 
 /**
  * Applies every event due by `now`, in time order: each finished Batch puts its output into Stock, frees its Setup and adds Alchemy +1,
  * each Order due becomes one Parcel at the front door, each booking request due books an Appointment or is lost (BOOK_DUE_REQUESTS),
  * each Emergency due comes or not (BRING_DUE_EMERGENCIES), and each Appointment whose hour has begun makes its Patient a waiting Patient,
- * their Consultation open with a random opening complaint (OPEN_CONSULTATION); each Appointment booked, Parcel delivered and Patient or Emergency arriving
+ * their Consultation open with a random opening complaint (OPEN_CONSULTATION), and Trash items 30 game days old are erased (ERASE_DUE_TRASH);
+ * each Appointment booked, Parcel delivered and Patient or Emergency arriving
  * adds an unread Notification, in time order, a booking at `now`.
  * @param _ - The state and the time
  * @param _.state - The current state, never mutated
@@ -26,7 +28,7 @@ export function ADVANCE (_: { state: GameState, now: number }): GameState {
   // the Appointments BOOK_DUE_REQUESTS just booked
   const bookedList = booked === _.state ? [] : booked.appointmentList.filter(appointment => !_.state.appointmentList.includes(appointment))
   // an Emergency coming adds its Appointment, already begun, which arrives below
-  const state = BRING_DUE_EMERGENCIES({ state: booked, now: _.now })
+  const state = ERASE_DUE_TRASH({ state: BRING_DUE_EMERGENCIES({ state: booked, now: _.now }), now: _.now })
   const dueBatchList = state.setupList.flatMap(setup => IS_SET(setup.batch) && setup.batch.endsAt <= _.now ? [setup.batch] : [])
   const stock = { ...state.stock }
   for (const batch of dueBatchList) {

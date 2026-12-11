@@ -1,5 +1,5 @@
 import type { getRandomValuesFnType } from 'cme-utils'
-import { GET_RANDOM_INT_BETWEEN, IS_SET } from 'cme-utils'
+import { GET_RANDOM_INT_BETWEEN, IS_SET, SORT_OBJECTS } from 'cme-utils'
 import type { Ailment } from './ailment'
 import { AILMENT_BY_ID } from './ailment'
 import { BOOK_RETURN } from './booking'
@@ -91,9 +91,21 @@ function FIND_CONSULTATION (_: { state: GameState, patientId: string }): Consult
 // the Strain's event for "Come back later"; an Outcome's is STRAIN_EVENT's
 const COME_BACK_LATER_STRAIN_EVENT = 1
 
-// the Strain steps after a Consultation (spec #19, Consultation rules), for a Patient with Strain, a Psychology Patient: the event's move,
-// then done at 0, else a drift of −1, 0 or +1 at random, Strain never above 3; Done books the return (END_CONSULTATION)
-function MOVE_STRAIN (_: { state: GameState, patientId: string, event: number }): GameState {
+/**
+ * The Strain steps after a Consultation, a "Come back later" or a cancelled Appointment (spec #19, Consultation rules), for a Patient with Strain,
+ * a Psychology Patient: the event's move, then done at 0, else a drift of −1, 0 or +1 at random, Strain never above 3.
+ * The Patient books again after it (BOOK_AGAIN): on Done (END_CONSULTATION), or at once for a cancelled Appointment (TRASH_AGENDA_EVENT).
+ * @param _ - The state, the Patient and the event
+ * @param _.state - The current state, never mutated
+ * @param _.patientId - The Patient's id
+ * @param _.event - The event's move: −1, 0 or +1
+ * @returns A new state; the Patient unchanged when their Strain is 0
+ * @example
+ * ```typescript
+ * MOVE_STRAIN({ state, patientId: 'patient-1', event: 1 }).patientList[0].strain // returns 2 or 3 from 2
+ * ```
+ */
+export function MOVE_STRAIN (_: { state: GameState, patientId: string, event: number }): GameState {
   const random = SEEDED_RANDOM({ seed: _.state.seed })
   const patientList = _.state.patientList.map(patient => {
     const strain = Math.min(MAX_STRAIN, patient.strain + _.event)
@@ -105,9 +117,19 @@ function MOVE_STRAIN (_: { state: GameState, patientId: string, event: number })
   return { ..._.state, seed: random.getSeed(), patientList }
 }
 
-// the Appointment of the Patient's Consultation: their last one begun
-function FIND_CONSULTATION_APPOINTMENT (_: { state: GameState, patientId: string }): Appointment | undefined {
-  return _.state.appointmentList.filter(appointment => appointment.patientId === _.patientId && appointment.bArrived).at(-1)
+/**
+ * The Appointment of the Patient's Consultation, while they wait: their last one begun, by hour.
+ * @param _ - The state and the Patient
+ * @param _.state - The current state
+ * @param _.patientId - The Patient's id
+ * @returns The Appointment, or undefined when they never came
+ * @example
+ * ```typescript
+ * FIND_CONSULTATION_APPOINTMENT({ state, patientId: 'patient-1' })?.bEmergency // returns true when they came as an Emergency
+ * ```
+ */
+export function FIND_CONSULTATION_APPOINTMENT (_: { state: GameState, patientId: string }): Appointment | undefined {
+  return _.state.appointmentList.filter(appointment => appointment.patientId === _.patientId && appointment.bArrived).sort(SORT_OBJECTS({ on: (v: Appointment) => v.at, bPureNumeric: true })).at(-1)
 }
 
 // the state with that Patient's Consultation changed
@@ -465,9 +487,30 @@ export function WILL_COME_BACK (_: { state: GameState, patientId: string }): boo
 }
 
 /**
+ * Books a Patient's return (BOOK_RETURN), not as a booking request: a Psychology Patient's Ailment is re-picked first (PICK_RETURN_AILMENT_ID),
+ * a Medicine Patient keeps theirs. Done runs it when they come back (END_CONSULTATION), and so does a cancelled Appointment (TRASH_AGENDA_EVENT).
+ * @param _ - The state, the Patient and the time
+ * @param _.state - The current state, never mutated
+ * @param _.patientId - The Patient's id
+ * @param _.now - The game time, in game milliseconds
+ * @returns A new state, their Appointment booked unless no hour is free
+ * @example
+ * ```typescript
+ * BOOK_AGAIN({ state, patientId: 'patient-1', now }).appointmentList.at(-1)?.patientId // returns 'patient-1' when an hour is free
+ * ```
+ */
+export function BOOK_AGAIN (_: { state: GameState, patientId: string, now: number }): GameState {
+  const random = SEEDED_RANDOM({ seed: _.state.seed })
+  const patientList = _.state.patientList.map(patient => patient.id === _.patientId && patient.strain > 0
+    ? { ...patient, ailmentId: PICK_RETURN_AILMENT_ID({ state: _.state, patient, getRandomValues: random.getRandomValues }) }
+    : patient)
+
+  return BOOK_RETURN({ ..._, state: { ..._.state, seed: random.getSeed(), patientList } })
+}
+
+/**
  * "Done" on the card: the Patient leaves, no longer waiting, the Consultation recorded in their past ones. Given a Treatment, they pay
- * the result card's Coins. When they come back (WILL_COME_BACK), they book their return (BOOK_RETURN), not as a booking request:
- * a Medicine Patient keeps their Ailment, a Psychology Patient's is re-picked (PICK_RETURN_AILMENT_ID).
+ * the result card's Coins. When they come back (WILL_COME_BACK), they book again (BOOK_AGAIN).
  * @param _ - The state, the Patient and the time
  * @param _.state - The current state, never mutated
  * @param _.patientId - The waiting Patient's id
@@ -480,25 +523,18 @@ export function WILL_COME_BACK (_: { state: GameState, patientId: string }): boo
  */
 export function END_CONSULTATION (_: { state: GameState, patientId: string, now: number }): GameState {
   const card = GET_RESULT_CARD(_)
-  const bComingBack = WILL_COME_BACK(_)
-  const random = SEEDED_RANDOM({ seed: _.state.seed })
   const past = { at: FIND_CONSULTATION_APPOINTMENT(_)?.at ?? _.now, treatmentId: FIND_CONSULTATION(_)?.treatmentId ?? null, outcome: card?.outcome ?? null }
   const patientList = _.state.patientList.map(patient => patient.id !== _.patientId
     ? patient
-    : {
-        ...patient,
-        ailmentId: bComingBack && patient.strain > 0 ? PICK_RETURN_AILMENT_ID({ ..._, patient, getRandomValues: random.getRandomValues }) : patient.ailmentId,
-        pastConsultationList: [...patient.pastConsultationList, { ...past, ailmentId: patient.ailmentId }],
-      })
+    : { ...patient, pastConsultationList: [...patient.pastConsultationList, { ...past, ailmentId: patient.ailmentId }] })
   const left = {
     ..._.state,
-    seed: random.getSeed(),
     coins: _.state.coins + (card?.coins ?? 0),
     patientList,
     consultationList: _.state.consultationList.filter(each => each.patientId !== _.patientId),
   }
 
-  return END_CONSULTATION_BLOCKER(_) === '' ? bComingBack ? BOOK_RETURN({ ..._, state: left }) : left : _.state
+  return END_CONSULTATION_BLOCKER(_) === '' ? WILL_COME_BACK(_) ? BOOK_AGAIN({ ..._, state: left }) : left : _.state
 }
 
 /**

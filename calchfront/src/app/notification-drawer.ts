@@ -30,30 +30,47 @@ const LOOK_BY_KIND: Record<NotificationKind, { icon: string, screen: PhoneScreen
 }
 
 /**
+ * A Notification as a line to show, in the drawer, on the locked screen or in the Trash.
+ * @param _ - The state, the time and the Notification
+ * @param _.state - The current state
+ * @param _.now - The game time, in game milliseconds: a Notification from today shows its time, an older one its date
+ * @param _.notification - The Notification
+ * @returns Its icon, title, detail and time
+ * @example
+ * ```typescript
+ * GET_NOTIFICATION_LINE({ state, now, notification }).title // returns 'Parcel delivered'
+ * ```
+ */
+export function GET_NOTIFICATION_LINE (_: { state: GameState, now: number, notification: Notification }): NotificationLine {
+  const { state, notification } = _
+  const look = LOOK_BY_KIND[notification.kind]
+  const name = state.patientList.find(patient => patient.id === notification.patientId)?.firstName ?? 'A Patient'
+  // the Patient's Appointment booked with it: their first after it, a cancelled one in the Trash included
+  const atList = [...state.appointmentList, ...state.trashList.flatMap(item => item.kind === 'agenda-event' ? [item.appointment] : [])]
+    .flatMap(appointment => appointment.patientId === notification.patientId && appointment.at >= notification.at ? [appointment.at] : [])
+  const at = atList.length > 0 ? Math.min(...atList) : notification.at
+  const [title, detail] = look.text({ name, at })
+  const bToday = FORMAT_GAME_DATE(notification.at) === FORMAT_GAME_DATE(_.now)
+
+  return { id: notification.id, screen: look.screen, icon: look.icon, title, detail, when: bToday ? FORMAT_GAME_TIME(notification.at) : FORMAT_GAME_DATE(notification.at), bRead: notification.bRead }
+}
+
+/**
  * The Notifications as lines to show, newest first.
  * @param _ - The state and the time
  * @param _.state - The current state
- * @param _.now - The game time, in game milliseconds: a Notification from today shows its time, an older one its date
- * @returns Each Notification's icon, title, detail and time
+ * @param _.now - The game time, in game milliseconds
+ * @returns Each Notification's line (GET_NOTIFICATION_LINE)
  * @example
  * ```typescript
  * GET_NOTIFICATION_LINE_LIST({ state, now })[0].title // returns 'Parcel delivered'
  * ```
  */
 export function GET_NOTIFICATION_LINE_LIST (_: { state: GameState, now: number }): NotificationLine[] {
-  const { state } = _
-  return [...state.notificationList].reverse().map((notification: Notification): NotificationLine => {
-    const look = LOOK_BY_KIND[notification.kind]
-    const name = state.patientList.find(patient => patient.id === notification.patientId)?.firstName ?? 'A Patient'
-    // the Patient's Appointment booked with it, or since: an hour at least 2 h after its booking, and every one before has passed
-    const at = state.appointmentList.find(appointment => appointment.patientId === notification.patientId && appointment.at >= notification.at)?.at ?? notification.at
-    const [title, detail] = look.text({ name, at })
-    const bToday = FORMAT_GAME_DATE(notification.at) === FORMAT_GAME_DATE(_.now)
-    return { id: notification.id, screen: look.screen, icon: look.icon, title, detail, when: bToday ? FORMAT_GAME_TIME(notification.at) : FORMAT_GAME_DATE(notification.at), bRead: notification.bRead }
-  })
+  return [..._.state.notificationList].reverse().map(notification => GET_NOTIFICATION_LINE({ ..._, notification }))
 }
 
-// the Smartphone's Notifications drawer, opened from the status bar: selecting one marks it read and opens its app; a read one stays, dimmed, until removed (spec #19, Notifications)
+// the Smartphone's Notifications drawer, opened from the status bar: selecting one marks it read and opens its app; a read one stays, dimmed, until removed to the Trash (spec #19, Notifications)
 @Component({
   selector: 'app-notification-drawer',
   imports: [MatButtonModule, MatIconModule],
@@ -67,7 +84,7 @@ export function GET_NOTIFICATION_LINE_LIST (_: { state: GameState, now: number }
           <span class="when">{{ line.when }}</span>
         </button>
         @if (line.bRead) {
-          <button mat-icon-button type="button" aria-label="Remove" title="Remove" (click)="remove(line.id)"><mat-icon>delete</mat-icon></button>
+          <button mat-icon-button type="button" aria-label="Move to the Trash" title="Move to the Trash" (click)="remove(line.id)"><mat-icon>delete</mat-icon></button>
         }
       </div>
     } @empty {
@@ -103,6 +120,6 @@ export class NotificationDrawer {
   }
 
   protected remove (v: string): void {
-    this.game.state.set(REMOVE_NOTIFICATION({ state: this.game.state(), id: v }))
+    this.game.state.set(REMOVE_NOTIFICATION({ state: this.game.state(), now: this.game.now, id: v }))
   }
 }

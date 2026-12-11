@@ -84,14 +84,16 @@ describe('READ_NOTIFICATION', () => {
 })
 
 describe('REMOVE_NOTIFICATION', () => {
-  it('takes a read Notification out, and only it', () => {
-    expect(REMOVE_NOTIFICATION({ state: TWO, id: 'notification-1' }).notificationList).toEqual([UNREAD])
+  it('moves a read Notification to the Trash, and only it', () => {
+    const { notificationList, trashList } = REMOVE_NOTIFICATION({ state: TWO, now: START.now, id: 'notification-1' })
+
+    expect({ notificationList, trashList }).toEqual({ notificationList: [UNREAD], trashList: [{ id: 'notification-1', trashedAt: START.now, kind: 'notification', notification: EARLIER }] })
   })
 
   it('is blocked for a missing or unread Notification, with the reason, and changes nothing', () => {
-    const idList = ['notification-3', 'notification-2']
+    const inputList = ['notification-3', 'notification-2'].map(id => ({ state: TWO, now: START.now, id }))
 
-    expect(idList.map(id => ({ reason: REMOVE_NOTIFICATION_BLOCKER({ state: TWO, id }), bSame: REMOVE_NOTIFICATION({ state: TWO, id }) === TWO }))).toEqual([
+    expect(inputList.map(input => ({ reason: REMOVE_NOTIFICATION_BLOCKER(input), bSame: REMOVE_NOTIFICATION(input) === TWO }))).toEqual([
       { reason: 'No such Notification', bSame: true },
       { reason: 'Not read yet', bSame: true },
     ])

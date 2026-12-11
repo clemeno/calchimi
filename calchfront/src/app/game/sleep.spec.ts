@@ -37,7 +37,7 @@ describe('SLEEP', () => {
   })
 
   it('is blocked while a Patient waits, with the reason, changing nothing', () => {
-    const state = DEEP_FREEZE<GameState>({ ...NEW_GAME(), consultationList: [{ patientId: 'patient-1', complaintIdList: [], moveIdList: [], diagnosisId: null, step: 'talk' }] })
+    const state = DEEP_FREEZE<GameState>({ ...NEW_GAME(), consultationList: [{ patientId: 'patient-1', complaintIdList: [], moveIdList: [], diagnosisId: null, treatmentId: null, step: 'talk' }] })
     const input = { state, now: state.now, until: state.now + HOUR_MS }
 
     expect([SLEEP_BLOCKER(input), SLEEP(input) === state]).toEqual(['A Patient is waiting', true])
@@ -47,7 +47,7 @@ describe('SLEEP', () => {
     const start = NEW_GAME()
     const state = DEEP_FREEZE<GameState>({
       ...start,
-      appointmentList: [{ patientId: 'patient-1', at: start.now + 5 * HOUR_MS, bArrived: false }, { patientId: 'patient-2', at: start.now + 3 * HOUR_MS, bArrived: false }],
+      appointmentList: [{ patientId: 'patient-1', at: start.now + 5 * HOUR_MS, bArrived: false, bEmergency: false }, { patientId: 'patient-2', at: start.now + 3 * HOUR_MS, bArrived: false, bEmergency: false }],
     })
     const { now, consultationList, appointmentList } = SLEEP({ state, now: state.now, until: state.now + 8 * HOUR_MS })
 
@@ -93,7 +93,7 @@ describe('GET_NEXT_EVENT_AT', () => {
       { ...start, orderList: [order] },
       { ...start, setupList: [{ id: 'drying-rack', batch }] },
       { ...start, bedList: sownBedList },
-      { ...start, appointmentList: [{ patientId: 'patient-1', at: start.now - HOUR_MS, bArrived: true }, { patientId: 'patient-2', at: start.now + 4 * HOUR_MS, bArrived: false }] },
+      { ...start, appointmentList: [{ patientId: 'patient-1', at: start.now - HOUR_MS, bArrived: true, bEmergency: false }, { patientId: 'patient-2', at: start.now + 4 * HOUR_MS, bArrived: false, bEmergency: false }] },
       start,
     ].map(state => DEEP_FREEZE<GameState>(state))
 

@@ -8,7 +8,7 @@ const START = NEW_GAME()
 
 describe('ADVANCE', () => {
   it('returns the same object when nothing is due', () => {
-    const state = DEEP_FREEZE<GameState>({ ...START, appointmentList: [{ patientId: 'patient-1', at: START.now + HOUR_MS, bArrived: false }] })
+    const state = DEEP_FREEZE<GameState>({ ...START, appointmentList: [{ patientId: 'patient-1', at: START.now + HOUR_MS, bArrived: false, bEmergency: false }] })
 
     expect(ADVANCE({ state, now: state.now + 60_000 })).toBe(state)
   })
@@ -18,10 +18,10 @@ describe('ADVANCE', () => {
       ...START,
       // booked in another order than they come, after one who came already
       appointmentList: [
-        { patientId: 'patient-1', at: START.now - HOUR_MS, bArrived: true },
-        { patientId: 'patient-2', at: START.now + 2 * HOUR_MS, bArrived: false },
-        { patientId: 'patient-3', at: START.now + HOUR_MS, bArrived: false },
-        { patientId: 'patient-4', at: START.now + 3 * HOUR_MS, bArrived: false },
+        { patientId: 'patient-1', at: START.now - HOUR_MS, bArrived: true, bEmergency: false },
+        { patientId: 'patient-2', at: START.now + 2 * HOUR_MS, bArrived: false, bEmergency: false },
+        { patientId: 'patient-3', at: START.now + HOUR_MS, bArrived: false, bEmergency: false },
+        { patientId: 'patient-4', at: START.now + 3 * HOUR_MS, bArrived: false, bEmergency: false },
       ],
     })
     const { consultationList, appointmentList } = ADVANCE({ state, now: START.now + 2 * HOUR_MS })

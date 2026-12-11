@@ -5,8 +5,6 @@ import type { Appointment } from './game/game-state'
 import { Game } from './game.service'
 import { FORMAT_GAME_DATE, FORMAT_GAME_DAY, FORMAT_GAME_TIME } from './game-time'
 
-const HOUR_MS = 3_600_000
-
 interface AgendaDay {
   date: string
   name: string
@@ -14,7 +12,7 @@ interface AgendaDay {
   entryList: Array<{ at: number, time: string, patientText: string, bDone: boolean }>
 }
 
-// the Smartphone's Agenda, read-only: the Appointments day by day, an Appointment done once its hour is over (spec #19, Smartphone behavior);
+// the Smartphone's Agenda, read-only: the Appointments day by day, an Appointment done once its Patient has come and left (spec #19, Smartphone behavior);
 // never the Ailment, which is for the PC to find
 @Component({
   selector: 'app-agenda-app',
@@ -52,14 +50,15 @@ export class AgendaApp {
   protected readonly game = inject(Game)
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
   protected readonly dayList = computed(() => {
-    const now = this.game.clock()
-    const { appointmentList, patientList } = this.game.state()
+    const { appointmentList, patientList, consultationList } = this.game.state()
     const patientById = new Map(patientList.map(patient => [patient.id, patient]))
+    // the visits under way: each waiting Patient's last Appointment begun
+    const underWayList = consultationList.map(consultation => appointmentList.filter(appointment => appointment.patientId === consultation.patientId && appointment.bArrived).at(-1))
     const dayList: AgendaDay[] = []
     for (const appointment of [...appointmentList].sort(SORT_OBJECTS({ on: (v: Appointment) => v.at, bPureNumeric: true }))) {
       const date = FORMAT_GAME_DATE(appointment.at)
       const patient = patientById.get(appointment.patientId)
-      const entry = { at: appointment.at, time: FORMAT_GAME_TIME(appointment.at), patientText: `${patient?.firstName ?? '?'}, ${patient?.age ?? '?'}`, bDone: appointment.at + HOUR_MS <= now }
+      const entry = { at: appointment.at, time: FORMAT_GAME_TIME(appointment.at), patientText: `${patient?.firstName ?? '?'}, ${patient?.age ?? '?'}`, bDone: appointment.bArrived && !underWayList.includes(appointment) }
       const last = dayList.at(-1)
       if (last?.date === date) {
         last.entryList.push(entry)

@@ -4,7 +4,7 @@ import { AILMENT_BY_ID } from './ailment'
 import type { GameState, Patient, PatientModelId, Sex } from './game-state'
 import { GET_LOCK_REASON } from './knowledge'
 import { RECIPE_LIST } from './process'
-import { REMEDY_BY_ID, TECHNIQUE_BY_ID } from './treatment'
+import { DOES_A_CAUTION_APPLY, REMEDY_BY_ID, TECHNIQUE_BY_ID } from './treatment'
 
 // the Patient generator (spec #19, The Patient generator; Reputation and who comes)
 
@@ -52,7 +52,7 @@ export function GET_RIGHT_TREATMENT_ID_LIST (_: { state: GameState, patient: Pat
     remedy.useList.some(use => use.ailmentIdList.includes(patient.ailmentId)) &&
     GET_LOCK_REASON({ state, kind: 'seed', id: remedy.plantId }) === '' &&
     GET_CHAIN_PROCESS_ID_LIST({ outputId: remedy.id }).every(id => GET_LOCK_REASON({ state, kind: 'process', id }) === '') &&
-    patient.age >= remedy.caution.minAge && !(remedy.caution.bPregnancy && patient.bPregnant) && !(remedy.caution.bDaisyAllergy && patient.bDaisyAllergy)
+    !DOES_A_CAUTION_APPLY({ remedy, patient })
   ).map(remedy => remedy.id)
   const techniqueIdList = Object.values(TECHNIQUE_BY_ID).filter(IS_SET)
     .filter(technique => technique.ailmentIdList.includes(patient.ailmentId) && GET_LOCK_REASON({ state, kind: 'technique', id: technique.id }) === '')

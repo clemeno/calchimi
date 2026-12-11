@@ -5,13 +5,16 @@ import { MatButtonToggleModule } from '@angular/material/button-toggle'
 import { MatIconModule } from '@angular/material/icon'
 import { IS_SET } from 'cme-utils'
 import { AILMENT_BY_ID } from './game/ailment'
-import { DIAGNOSE, GET_NAMEABLE_AILMENT_ID_LIST, GET_SHOWN_MOVE_ID_LIST, GET_TRANSCRIPT, GO_TO_CONSULTATION_STEP, MAKE_MOVE } from './game/consultation'
+import type { Outcome } from './game/consultation'
+import { FIND_RETURN_HOUR } from './game/booking'
+import { COME_BACK_LATER, DIAGNOSE, END_CONSULTATION, GET_NAMEABLE_AILMENT_ID_LIST, GET_RESULT_CARD, GET_SHOWN_MOVE_ID_LIST, GET_TRANSCRIPT, GET_TREAT_REMEDY_ID_LIST, GO_TO_CONSULTATION_STEP, MAKE_MOVE, TREAT } from './game/consultation'
 import type { ConsultationStep } from './game/game-state'
 import { SPECIALITY_NAME } from './game/knowledge'
 import type { MoveKind } from './game/move'
 import { MOVE_BY_ID, MOVE_KIND_LIST } from './game/move'
+import { REMEDY_BY_ID } from './game/treatment'
 import { Game } from './game.service'
-import { FORMAT_GAME_TIME } from './game-time'
+import { FORMAT_GAME_DAY, FORMAT_GAME_TIME } from './game-time'
 
 // each Move kind's name, on the toggle, and icon, on the PC's lines
 const LOOK_BY_KIND: Record<MoveKind, { name: string, icon: string }> = {
@@ -20,9 +23,15 @@ const LOOK_BY_KIND: Record<MoveKind, { name: string, icon: string }> = {
   talk: { name: 'Talk', icon: 'forum' },
 }
 const SPECIALITY_LIST = ['medicine', 'psychology'] as const
+const OUTCOME_NAME: Record<Outcome, string> = { right: 'Right', partial: 'Partial', wrong: 'Wrong' }
 
-// a waiting Patient's Consultation (spec #19, HUD and panels): their card, the chat so far, then the step's buttons; it all lives in GameState,
-// so closing the panel keeps it; the Treat step's choices come with #33. The buttons take their height, up to 62%, scrolling their chips;
+// a move as the result card shows it: +2, ±0, −4
+function SIGNED (v: number): string {
+  return v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '±0'
+}
+
+// a waiting Patient's Consultation (spec #19, HUD and panels): their card, the chat so far, then the step's buttons, or the result card;
+// it all lives in GameState, so closing the panel keeps it. The buttons take their height, up to 62%, scrolling their chips;
 // the chat takes the rest and scrolls, down to 96 px, below which the buttons give way on short screens
 @Component({
   selector: 'app-patient-panel',
@@ -79,8 +88,47 @@ const SPECIALITY_LIST = ['medicine', 'psychology'] as const
           </div>
         }
         @case ('treat') {
+          <div class="scroll">
+            @for (remedy of remedyList(); track remedy.id) {
+              <button mat-stroked-button type="button" class="remedy" (click)="treat(remedy.id)">
+                <span class="name">{{ remedy.name }} <span class="count">×{{ remedy.count }}</span></span>
+                <span>Traditionally used for {{ remedy.useText }}</span>
+                <span class="caution">Cautions: {{ remedy.cautionText }}</span>
+              </button>
+            } @empty {
+              <p class="text">No Remedy in Stock.</p>
+            }
+            <button mat-stroked-button type="button" class="remedy" (click)="comeBackLater()"><span class="name">Come back later</span></button>
+            <p class="text small">This game is not medical advice. If you're struggling, talk to a doctor or someone you trust.</p>
+          </div>
           <div class="actions">
             <button mat-button type="button" (click)="goTo('diagnose')"><mat-icon>arrow_back</mat-icon>Change Diagnosis</button>
+          </div>
+        }
+        @case ('outcome') {
+          @if (resultCard(); as card) {
+            <div class="scroll">
+              <p class="text outcome" [class]="card.outcome">{{ card.outcomeName }} · {{ card.coinText }}</p>
+              <p class="text">It was {{ card.ailmentText }}</p>
+              <p class="text">
+                Diagnosis: {{ card.diagnosisName }}
+                <span class="mark" [class.wrong]="!card.bRightDiagnosis">
+                  <mat-icon aria-hidden="true">{{ card.bRightDiagnosis ? 'check' : 'close' }}</mat-icon>{{ card.bRightDiagnosis ? 'right' : 'wrong' }}
+                </span>
+              </p>
+              <p class="text">Treatment: {{ card.treatmentName }}</p>
+              @for (line of card.changeTextList; track line) {
+                <p class="text small">{{ line }}</p>
+              }
+            </div>
+          } @else {
+            <div class="scroll">
+              <p class="text outcome">Come back later</p>
+              <p class="text">{{ returnText() }}</p>
+            </div>
+          }
+          <div class="actions">
+            <button mat-flat-button type="button" (click)="done()">Done</button>
           </div>
         }
       }
@@ -106,6 +154,19 @@ const SPECIALITY_LIST = ['medicine', 'psychology'] as const
     .chips button { --mat-button-outlined-container-height: 32px; --mat-button-outlined-horizontal-padding: 12px; border-radius: 8px; height: auto; min-height: 32px; white-space: normal; }
     .chips mat-icon { font-size: 16px; width: 16px; height: 16px; }
     .actions { flex: none; display: flex; justify-content: flex-end; padding: 8px 16px; }
+    .scroll { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px 16px; }
+    .scroll > * { flex: none; }
+    .remedy { height: auto; padding: 8px 12px; border-radius: 8px; justify-content: flex-start; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+    .remedy span { display: block; }
+    .remedy .name { font: var(--mat-sys-title-small); }
+    .remedy .count { display: inline; color: var(--mat-sys-on-surface-variant); }
+    .caution, .wrong { color: var(--mat-sys-error); }
+    .text { margin: 0; font: var(--mat-sys-body-large); overflow-wrap: anywhere; }
+    .small { font: var(--mat-sys-body-small); color: var(--mat-sys-on-surface-variant); }
+    .outcome { font: var(--mat-sys-title-medium); }
+    .right { color: var(--mat-sys-primary); }
+    .mark { display: inline-flex; align-items: center; vertical-align: bottom; }
+    .mark mat-icon { font-size: 18px; width: 18px; height: 18px; }
   `,
 })
 export class PatientPanel {
@@ -134,6 +195,42 @@ export class PatientPanel {
   protected readonly ailmentGroupList = computed(() => {
     const ailmentList = GET_NAMEABLE_AILMENT_ID_LIST({ state: this.game.state() }).map(id => AILMENT_BY_ID[id]).filter(IS_SET)
     return SPECIALITY_LIST.map(speciality => ({ name: SPECIALITY_NAME[speciality], ailmentList: ailmentList.filter(ailment => ailment.speciality === speciality) }))
+  })
+
+  // the Remedies in Stock, the ones used for the Diagnosis first, with how each is taken and its Cautions
+  protected readonly remedyList = computed(() => {
+    const state = this.game.state()
+    return GET_TREAT_REMEDY_ID_LIST({ state, patientId: this.patientId() }).map(id => REMEDY_BY_ID[id]).filter(IS_SET).map(remedy => ({
+      id: remedy.id,
+      name: remedy.name,
+      count: state.stock[remedy.id] ?? 0,
+      useText: remedy.useList.map(use => `${use.ailmentIdList.map(id => AILMENT_BY_ID[id]?.name ?? id).join(', ')} (${use.how})`).join('; '),
+      cautionText: [`not under ${remedy.caution.minAge}`, ...remedy.caution.bPregnancy ? ['pregnancy'] : [], ...remedy.caution.bDaisyAllergy ? ['daisy-family allergy'] : []].join(', '),
+    }))
+  })
+
+  // the result card, in words
+  protected readonly resultCard = computed(() => {
+    const card = GET_RESULT_CARD({ state: this.game.state(), patientId: this.patientId() })
+    const ailment = AILMENT_BY_ID[card?.ailmentId ?? '']
+    return IS_SET(card) && IS_SET(ailment)
+      ? {
+          outcome: card.outcome,
+          outcomeName: OUTCOME_NAME[card.outcome],
+          coinText: card.coins > 0 ? `+${card.coins} Coins` : 'no Coins',
+          ailmentText: `${ailment.name} (${SPECIALITY_NAME[ailment.speciality]})`,
+          diagnosisName: AILMENT_BY_ID[card.diagnosisId]?.name ?? card.diagnosisId,
+          bRightDiagnosis: card.bRightDiagnosis,
+          treatmentName: REMEDY_BY_ID[card.treatmentId]?.name ?? card.treatmentId,
+          changeTextList: card.changeList.map(change => `${SPECIALITY_NAME[change.speciality]}: Knowledge +${change.knowledge} · Reputation ${SIGNED(change.reputation)}`),
+        }
+      : null
+  })
+
+  // Come back later's card: the hour Done books, as it stands now
+  protected readonly returnText = computed(() => {
+    const at = FIND_RETURN_HOUR({ state: this.game.state(), now: this.game.clock() })
+    return IS_SET(at) ? `Back on ${FORMAT_GAME_DAY(at)} at ${FORMAT_GAME_TIME(at)}` : 'No free Opening hour within 7 days: won\'t come back'
   })
 
   private readonly transcript = viewChild.required<ElementRef<HTMLElement>>('transcript')
@@ -168,5 +265,19 @@ export class PatientPanel {
 
   protected diagnose (v: string): void {
     this.game.state.update(state => DIAGNOSE({ state, patientId: this.patientId(), ailmentId: v }))
+  }
+
+  protected treat (v: string): void {
+    this.game.state.update(state => TREAT({ state, patientId: this.patientId(), treatmentId: v }))
+  }
+
+  protected comeBackLater (): void {
+    this.game.state.update(state => COME_BACK_LATER({ state, patientId: this.patientId() }))
+  }
+
+  // the Patient leaves, so the panel closes
+  protected done (): void {
+    this.game.state.update(state => END_CONSULTATION({ state, patientId: this.patientId(), now: this.game.now }))
+    this.game.panelTarget.set(null)
   }
 }

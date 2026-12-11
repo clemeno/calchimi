@@ -23,10 +23,10 @@ function DRAW_REQUEST_GAP (_: { state: GameState, getRandomValues: getRandomValu
   return GET_RANDOM_INT_BETWEEN({ a: 1, b: 2 * meanGapMs - 1, getRandomValues: _.getRandomValues })
 }
 
-// the start of the earliest free open hour at least 2 h after the request and at most 7 days after it, or null when the request is lost
-function FIND_FREE_HOUR (_: { state: GameState, requestAt: number, takenSet: Set<number> }): number | null {
-  const first = Math.ceil((_.requestAt + MIN_AHEAD_MS) / HOUR_MS) * HOUR_MS
-  const hourCount = Math.floor((_.requestAt + MAX_AHEAD_MS - first) / HOUR_MS) + 1
+// the start of the earliest open hour not taken starting from `from` to `until`, or null when there is none
+function FIND_FREE_HOUR (_: { state: GameState, from: number, until: number, takenSet: Set<number> }): number | null {
+  const first = Math.ceil(_.from / HOUR_MS) * HOUR_MS
+  const hourCount = Math.floor((_.until - first) / HOUR_MS) + 1
   return Array.from(Array(hourCount).keys(), index => first + index * HOUR_MS).find(start => {
     const date = new Date(start)
     return !_.takenSet.has(start) && _.state.openingHours[WEEKDAY_LIST[(date.getUTCDay() + 6) % 7]].includes(date.getUTCHours())
@@ -41,11 +41,12 @@ function BOOK_REQUESTS (_: { state: GameState, now: number }): GameState {
   const takenSet = new Set(appointmentList.map(appointment => appointment.at))
   let requestAt = _.state.nextRequestAt ?? _.now
   while (requestAt <= _.now) {
-    const at = FIND_FREE_HOUR({ state: _.state, requestAt, takenSet })
+    // at least 2 h after the request and at most 7 days after it, or the request is lost
+    const at = FIND_FREE_HOUR({ state: _.state, from: requestAt + MIN_AHEAD_MS, until: requestAt + MAX_AHEAD_MS, takenSet })
     if (IS_SET(at)) {
       const patient = GENERATE_PATIENT({ state: _.state, id: `patient-${patientList.length + 1}`, getRandomValues: random.getRandomValues })
       patientList.push(patient)
-      appointmentList.push({ patientId: patient.id, at, bArrived: false })
+      appointmentList.push({ patientId: patient.id, at, bArrived: false, bEmergency: false })
       takenSet.add(at)
     }
     requestAt += DRAW_REQUEST_GAP({ state: _.state, getRandomValues: random.getRandomValues })
@@ -69,6 +70,40 @@ function BOOK_REQUESTS (_: { state: GameState, now: number }): GameState {
 export function BOOK_DUE_REQUESTS (_: { state: GameState, now: number }): GameState {
   // closed to the public, nextRequestAt is null
   return IS_SET(_.state.nextRequestAt) && _.state.nextRequestAt <= _.now ? BOOK_REQUESTS(_) : _.state
+}
+
+/**
+ * The hour a returning Patient would book now: the first free open hour from the next game day, within 7 days.
+ * @param _ - The state and the time
+ * @param _.state - The current state: its Opening hours and Appointments
+ * @param _.now - The game time, in game milliseconds
+ * @returns The hour's start, in game milliseconds, or null when none is free
+ * @example
+ * ```typescript
+ * FIND_RETURN_HOUR({ state: NEW_GAME(), now }) // returns null: no Opening hours at the start
+ * ```
+ */
+export function FIND_RETURN_HOUR (_: { state: GameState, now: number }): number | null {
+  const takenSet = new Set(_.state.appointmentList.map(appointment => appointment.at))
+  return FIND_FREE_HOUR({ state: _.state, from: (Math.floor(_.now / DAY_MS) + 1) * DAY_MS, until: _.now + MAX_AHEAD_MS, takenSet })
+}
+
+/**
+ * Books a returning Patient's next Appointment at FIND_RETURN_HOUR's hour; with none, they don't return.
+ * A return isn't a booking request, so it brings no Notification and books even while closed to the public.
+ * @param _ - The state, the Patient and the time
+ * @param _.state - The current state, never mutated
+ * @param _.patientId - The returning Patient's id
+ * @param _.now - The game time, in game milliseconds
+ * @returns A new state, or the same state when no hour is free
+ * @example
+ * ```typescript
+ * BOOK_RETURN({ state, patientId: 'patient-1', now }).appointmentList.at(-1) // returns, for example, { patientId: 'patient-1', at, bArrived: false, bEmergency: false }
+ * ```
+ */
+export function BOOK_RETURN (_: { state: GameState, patientId: string, now: number }): GameState {
+  const at = FIND_RETURN_HOUR(_)
+  return IS_SET(at) ? { ..._.state, appointmentList: [..._.state.appointmentList, { patientId: _.patientId, at, bArrived: false, bEmergency: false }] } : _.state
 }
 
 /**

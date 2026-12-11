@@ -1,3 +1,5 @@
+import type { Patient } from './game-state'
+
 // the 13 Remedies and the 4 Techniques (spec #19, Remedies, Techniques and Cautions), as typed constants by stable id
 
 export interface Remedy {
@@ -139,3 +141,20 @@ export const TECHNIQUE_BY_ID: Readonly<Partial<Record<string, Technique>>> = Obj
   { id: 'worry-time', name: 'Worry time', ailmentIdList: ['worry'] },
   { id: 'sleep-routine', name: 'Sleep routine', ailmentIdList: ['trouble-sleeping'] },
 ] satisfies Technique[]).map(v => [v.id, v]))
+
+/**
+ * Whether one of the Remedy's Cautions applies to the Patient: under its age, pregnant against a pregnancy Caution,
+ * or allergic to daisies against a daisy-family one. Given against a Caution, a Remedy is wrong.
+ * @param _ - The Remedy and the Patient's traits
+ * @param _.remedy - The Remedy
+ * @param _.patient - The Patient's age, pregnancy and daisy-family allergy
+ * @returns true when one applies
+ * @example
+ * ```typescript
+ * DOES_A_CAUTION_APPLY({ remedy: REMEDY_BY_ID['sage-infusion'], patient: { age: 30, bPregnant: true, bDaisyAllergy: false } }) // returns true
+ * ```
+ */
+export function DOES_A_CAUTION_APPLY (_: { remedy: Remedy, patient: Pick<Patient, 'age' | 'bPregnant' | 'bDaisyAllergy'> }): boolean {
+  const { caution } = _.remedy
+  return _.patient.age < caution.minAge || (caution.bPregnancy && _.patient.bPregnant) || (caution.bDaisyAllergy && _.patient.bDaisyAllergy)
+}

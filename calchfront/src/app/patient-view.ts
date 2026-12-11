@@ -10,7 +10,7 @@ import type { Plot, Thing, WaitingSpot } from './plot'
 import { ADVENTURER_SCALE, TURN_RATE, WALK_ALONG, WALK_SPEED, WRAP_ANGLE } from './walk'
 
 // the waiting Patients in the scene (spec #19, Plot layout): each walks in from the gate along the path, through the Consultation room's door,
-// to a waiting chair, or a standing spot once the 4 chairs are taken; view state, never saved
+// to a waiting chair, or a standing spot once the 4 chairs are taken, and walks back out to the gate once no longer waiting; view state, never saved
 
 const MODEL_URL_BY_ID: Record<PatientModelId, string> = {
   barbarian: 'models/Barbarian.glb',
@@ -44,6 +44,8 @@ interface Figure {
   material: MeshStandardMaterial
   // its hitbox: shown, so clickable and in reach, once the Patient is at their spot
   thing: Thing
+  // no longer waiting, on their way out: they go once at the gate
+  bLeaving: boolean
 }
 
 export interface PatientView {
@@ -143,7 +145,7 @@ export function BUILD_PATIENT_VIEW (_: { scene: Scene, plot: Plot }): PatientVie
       // facing north, up the path
       const yaw = Math.PI
       root.rotation.y = yaw
-      figureById.set(patient.id, { root, mixer, walk, rest: mixer.clipAction(spot.bSeated ? sitClip : idleClip), path: [...route, spot.position], yaw, yawGoal: yaw, spot, material, thing })
+      figureById.set(patient.id, { root, mixer, walk, rest: mixer.clipAction(spot.bSeated ? sitClip : idleClip), path: [...route, spot.position], yaw, yawGoal: yaw, spot, material, thing, bLeaving: false })
     }
   }
 
@@ -174,11 +176,20 @@ export function BUILD_PATIENT_VIEW (_: { scene: Scene, plot: Plot }): PatientVie
     v.thing.box.setFromObject(v.thing.mesh)
   }
 
+  // no longer waiting: they get up, out of reach, and walk back to the gate, the way they came
+  function leave (v: Figure): void {
+    v.bLeaving = true
+    v.thing.mesh.visible = false
+    v.path = [...plot.patientRoute].reverse()
+    v.rest.fadeOut(ANIMATION_FADE_S)
+    v.walk.reset().fadeIn(ANIMATION_FADE_S).play()
+  }
+
   function step (_: { state: GameState, dt: number }): void {
     waitingIdList = _.state.consultationList.map(consultation => consultation.patientId)
-    for (const id of figureById.keys()) {
-      if (!waitingIdList.includes(id)) {
-        remove(id)
+    for (const [id, figure] of figureById) {
+      if (!waitingIdList.includes(id) && !figure.bLeaving) {
+        leave(figure)
       }
     }
     for (const id of waitingIdList) {
@@ -188,11 +199,15 @@ export function BUILD_PATIENT_VIEW (_: { scene: Scene, plot: Plot }): PatientVie
         spawn(patient).then(() => { loadingIdSet.delete(id) }, (error: unknown) => { console.error('a Patient failed to appear', error) })
       }
     }
-    for (const figure of figureById.values()) {
+    for (const [id, figure] of figureById) {
       const bOnTheWay = figure.path.length > 0
       figure.yawGoal = WALK_ALONG({ position: figure.root.position, path: figure.path, distance: SPEED * _.dt }) ?? figure.yawGoal
       if (bOnTheWay && figure.path.length === 0) {
-        arrive(figure)
+        if (figure.bLeaving) {
+          remove(id)
+        } else {
+          arrive(figure)
+        }
       }
       figure.yaw += WRAP_ANGLE(figure.yawGoal - figure.yaw) * Math.min(1, TURN_RATE * _.dt)
       figure.root.rotation.y = figure.yaw

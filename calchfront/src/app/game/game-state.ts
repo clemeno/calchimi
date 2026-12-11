@@ -72,10 +72,12 @@ export interface Appointment {
   at: number
   // whether its Patient has come, at `at`: each Appointment brings its Patient once
   bArrived: boolean
+  // an Emergency pays double; Emergencies themselves come with #35
+  bEmergency: boolean
 }
 
-// where a Consultation stands (spec #19, Consultation rules): Talk, Diagnose, then Treat, whose choices and Outcome come with #33
-export type ConsultationStep = 'talk' | 'diagnose' | 'treat'
+// where a Consultation stands (spec #19, Consultation rules): Talk, Diagnose, Treat, then the card: the Outcome's, or Come back later's
+export type ConsultationStep = 'talk' | 'diagnose' | 'treat' | 'outcome'
 
 // a waiting Patient's Consultation in progress: it opens when they arrive, and closing the panel keeps it
 export interface Consultation {
@@ -86,6 +88,8 @@ export interface Consultation {
   moveIdList: string[]
   // the Ailment named; null before
   diagnosisId: string | null
+  // the Remedy given; null before, and on Come back later's card
+  treatmentId: string | null
   step: ConsultationStep
 }
 

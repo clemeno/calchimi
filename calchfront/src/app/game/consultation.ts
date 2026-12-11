@@ -3,11 +3,13 @@ import { GET_RANDOM_INT_BETWEEN, IS_SET } from 'cme-utils'
 import type { Ailment } from './ailment'
 import { AILMENT_BY_ID } from './ailment'
 import { BOOK_RETURN } from './booking'
-import type { Consultation, ConsultationStep, GameState, Patient } from './game-state'
+import type { Appointment, Consultation, ConsultationStep, GameState, Outcome, Patient } from './game-state'
 import { GET_LOCK_REASON } from './knowledge'
 import type { MoveKind } from './move'
 import { MOVE_BY_ID } from './move'
-import { DOES_A_CAUTION_APPLY, REMEDY_BY_ID } from './treatment'
+import { MAX_STRAIN, PICK_RETURN_AILMENT_ID } from './patient'
+import { SEEDED_RANDOM } from './seeded-random'
+import { DOES_A_CAUTION_APPLY, GET_TREATMENT_NAME, REMEDY_BY_ID, TECHNIQUE_BY_ID } from './treatment'
 
 // the Consultation's rules (spec #19, Consultation rules): the opening complaint, the Moves, the Diagnosis, the Treatment and its Outcome
 
@@ -86,6 +88,28 @@ function FIND_CONSULTATION (_: { state: GameState, patientId: string }): Consult
   return _.state.consultationList.find(each => each.patientId === _.patientId)
 }
 
+// the Strain's event for "Come back later"; an Outcome's is STRAIN_EVENT's
+const COME_BACK_LATER_STRAIN_EVENT = 1
+
+// the Strain steps after a Consultation (spec #19, Consultation rules), for a Patient with Strain, a Psychology Patient: the event's move,
+// then done at 0, else a drift of −1, 0 or +1 at random, Strain never above 3; Done books the return (END_CONSULTATION)
+function MOVE_STRAIN (_: { state: GameState, patientId: string, event: number }): GameState {
+  const random = SEEDED_RANDOM({ seed: _.state.seed })
+  const patientList = _.state.patientList.map(patient => {
+    const strain = Math.min(MAX_STRAIN, patient.strain + _.event)
+    return patient.id !== _.patientId || patient.strain === 0
+      ? patient
+      : { ...patient, strain: strain <= 0 ? 0 : Math.min(MAX_STRAIN, strain + GET_RANDOM_INT_BETWEEN({ a: -1, b: 1, getRandomValues: random.getRandomValues })) }
+  })
+
+  return { ..._.state, seed: random.getSeed(), patientList }
+}
+
+// the Appointment of the Patient's Consultation: their last one begun
+function FIND_CONSULTATION_APPOINTMENT (_: { state: GameState, patientId: string }): Appointment | undefined {
+  return _.state.appointmentList.filter(appointment => appointment.patientId === _.patientId && appointment.bArrived).at(-1)
+}
+
 // the state with that Patient's Consultation changed
 function CHANGE_CONSULTATION (_: { state: GameState, patientId: string, change: Partial<Consultation> }): GameState {
   return { ..._.state, consultationList: _.state.consultationList.map(each => each.patientId === _.patientId ? { ...each, ..._.change } : each) }
@@ -152,10 +176,10 @@ export function GET_TRANSCRIPT (_: { state: GameState, patientId: string }): Tra
     return [{ who: 'pc', kind: move.kind, text: move.name }, { who: 'patient', kind: null, text: bShown ? move.line : move.noLine }]
   })
   const diagnosisName = AILMENT_BY_ID[consultation?.diagnosisId ?? '']?.name
-  const treatmentName = REMEDY_BY_ID[consultation?.treatmentId ?? '']?.name
+  const treatmentId = consultation?.treatmentId
   const noteList: TranscriptLine[] = [
     ...IS_SET(diagnosisName) ? [{ who: 'note' as const, kind: null, text: `Diagnosis: ${diagnosisName}` }] : [],
-    ...IS_SET(treatmentName) ? [{ who: 'note' as const, kind: null, text: `Treatment: ${treatmentName}` }] : [],
+    ...IS_SET(treatmentId) ? [{ who: 'note' as const, kind: null, text: `Treatment: ${GET_TREATMENT_NAME(treatmentId)}` }] : [],
   ]
 
   return [...complaintList, ...moveLineList, ...noteList]
@@ -232,9 +256,9 @@ export function GO_TO_CONSULTATION_STEP (_: { state: GameState, patientId: strin
   return GO_TO_CONSULTATION_STEP_BLOCKER(_) === '' ? CHANGE_CONSULTATION({ ..._, change }) : _.state
 }
 
-// the Ailments a Remedy is traditionally used for, all ways taken
+// the Ailments a Remedy is traditionally used for, all ways taken, or a Technique can help with
 function GET_USED_FOR_ID_LIST (v: string): string[] {
-  return REMEDY_BY_ID[v]?.useList.flatMap(use => use.ailmentIdList) ?? []
+  return REMEDY_BY_ID[v]?.useList.flatMap(use => use.ailmentIdList) ?? TECHNIQUE_BY_ID[v]?.ailmentIdList ?? []
 }
 
 /**
@@ -258,11 +282,25 @@ export function GET_TREAT_REMEDY_ID_LIST (_: { state: GameState, patientId: stri
 }
 
 /**
- * Why the PC can't give this Remedy to this Patient.
- * @param _ - The state, the Patient and the Remedy
+ * The Techniques the Treat step offers: those the PC knows, in content order. A Technique uses no Stock and has no Caution.
+ * @param _ - The state
+ * @param _.state - The current state: its Knowledge
+ * @returns Technique ids
+ * @example
+ * ```typescript
+ * GET_TREAT_TECHNIQUE_ID_LIST({ state: NEW_GAME() }) // returns ['breathing-exercise']
+ * ```
+ */
+export function GET_TREAT_TECHNIQUE_ID_LIST (_: { state: GameState }): string[] {
+  return Object.keys(TECHNIQUE_BY_ID).filter(id => GET_LOCK_REASON({ state: _.state, kind: 'technique', id }) === '')
+}
+
+/**
+ * Why the PC can't give this Remedy, or teach this Technique, to this Patient.
+ * @param _ - The state, the Patient and the Treatment
  * @param _.state - The current state
  * @param _.patientId - The waiting Patient's id
- * @param _.treatmentId - The Remedy's id
+ * @param _.treatmentId - The Remedy's or Technique's id
  * @returns The reason, or '' when it can
  * @example
  * ```typescript
@@ -275,16 +313,19 @@ export function TREAT_BLOCKER (_: { state: GameState, patientId: string, treatme
     ? 'No such waiting Patient'
     : consultation.step !== 'treat'
       ? 'Not on the Treat step'
-      : !IS_SET(REMEDY_BY_ID[_.treatmentId]) ? 'Unknown' : (_.state.stock[_.treatmentId] ?? 0) < 1 ? 'None in Stock' : ''
+      : IS_SET(TECHNIQUE_BY_ID[_.treatmentId])
+        ? GET_LOCK_REASON({ state: _.state, kind: 'technique', id: _.treatmentId })
+        : !IS_SET(REMEDY_BY_ID[_.treatmentId]) ? 'Unknown' : (_.state.stock[_.treatmentId] ?? 0) < 1 ? 'None in Stock' : ''
 }
 
 /**
- * Gives a waiting Patient one Remedy unit from Stock, on the Treat step, used up whatever the Outcome, and moves on to the result card:
- * Knowledge and Reputation move at once (GET_RESULT_CARD), Reputation clamped to 0–100; the Patient pays on leaving (END_CONSULTATION).
- * @param _ - The state, the Patient and the Remedy
+ * Gives a waiting Patient one Remedy unit from Stock, used up whatever the Outcome, or teaches them a known Technique, using nothing,
+ * on the Treat step, and moves on to the result card: Knowledge and Reputation move at once (GET_RESULT_CARD), Reputation clamped to 0–100,
+ * and so does a Psychology Patient's Strain, by the Outcome; the Patient pays on leaving (END_CONSULTATION).
+ * @param _ - The state, the Patient and the Treatment
  * @param _.state - The current state, never mutated
  * @param _.patientId - The waiting Patient's id
- * @param _.treatmentId - The Remedy's id
+ * @param _.treatmentId - The Remedy's or Technique's id
  * @returns A new state, or the same state when TREAT_BLOCKER gives a reason
  * @example
  * ```typescript
@@ -293,23 +334,24 @@ export function TREAT_BLOCKER (_: { state: GameState, patientId: string, treatme
  */
 export function TREAT (_: { state: GameState, patientId: string, treatmentId: string }): GameState {
   const treated = CHANGE_CONSULTATION({ ..._, change: { treatmentId: _.treatmentId, step: 'outcome' } })
+  const card = GET_RESULT_CARD({ state: treated, patientId: _.patientId })
   const knowledge = { ...treated.knowledge }
   const reputation = { ...treated.reputation }
-  for (const change of GET_RESULT_CARD({ state: treated, patientId: _.patientId })?.changeList ?? []) {
+  for (const change of card?.changeList ?? []) {
     knowledge[change.speciality] += change.knowledge
     reputation[change.speciality] = Math.min(MAX_REPUTATION, Math.max(0, reputation[change.speciality] + change.reputation))
   }
 
-  return TREAT_BLOCKER(_) === '' ? { ...treated, stock: { ...treated.stock, [_.treatmentId]: (treated.stock[_.treatmentId] ?? 0) - 1 }, knowledge, reputation } : _.state
-}
+  const stock = IS_SET(REMEDY_BY_ID[_.treatmentId]) ? { ...treated.stock, [_.treatmentId]: (treated.stock[_.treatmentId] ?? 0) - 1 } : treated.stock
+  const strained = MOVE_STRAIN({ ..._, state: treated, event: IS_SET(card) ? STRAIN_EVENT[card.outcome] : 0 })
 
-// how the given Treatment works for the Patient (spec #19, Consultation rules)
-export type Outcome = 'right' | 'partial' | 'wrong'
+  return TREAT_BLOCKER(_) === '' ? { ...strained, stock, knowledge, reputation } : _.state
+}
 
 // the Specialities with a Reputation
 type ReputationSpeciality = keyof GameState['reputation']
 
-// what the result card shows once the Remedy is given
+// what the result card shows once the Treatment is given
 export interface ResultCard {
   outcome: Outcome
   // paid on leaving (END_CONSULTATION): the true Ailment's price in full, half or nothing, doubled for an Emergency
@@ -320,16 +362,18 @@ export interface ResultCard {
   // whether the Diagnosis names the true Ailment
   bRightDiagnosis: boolean
   treatmentId: string
-  // the Knowledge and Reputation moves, one per Speciality: Pharmacy's for the Remedy, then the true Ailment's for the Diagnosis
+  // the Knowledge and Reputation moves, one per Speciality: the Treatment's, Pharmacy for a Remedy and Psychology for a Technique,
+  // then the true Ailment's for the Diagnosis, both in one when they match
   changeList: Array<{ speciality: ReputationSpeciality, knowledge: number, reputation: number }>
 }
 
-// by Outcome, a Remedy's Reputation move, and the share of the price paid
-const REMEDY_REPUTATION: Record<Outcome, number> = { right: 2, partial: 0, wrong: -4 }
+// by Outcome, a Treatment's Reputation move, and the share of the price paid
+const TREATMENT_REPUTATION: Record<Outcome, number> = { right: 2, partial: 0, wrong: -4 }
 const PAY_SHARE: Record<Outcome, number> = { right: 1, partial: 0.5, wrong: 0 }
+const STRAIN_EVENT: Record<Outcome, number> = { right: -1, partial: 0, wrong: 1 }
 const EMERGENCY_PAY_FACTOR = 2
 
-// the Outcome of a Remedy against the Patient's true Ailment: wrong if a Caution applies, else right if used for it,
+// the Outcome of a Treatment against the Patient's true Ailment: wrong if a Remedy's Caution applies, else right if used for it,
 // partial if used for another sharing a Symptom with it
 function GET_OUTCOME (_: { treatmentId: string, patient: Patient }): Outcome {
   const remedy = REMEDY_BY_ID[_.treatmentId]
@@ -337,13 +381,13 @@ function GET_OUTCOME (_: { treatmentId: string, patient: Patient }): Outcome {
   const symptomIdList = AILMENT_BY_ID[_.patient.ailmentId]?.symptomIdList ?? []
   const bShared = usedForIdList.some(id => AILMENT_BY_ID[id]?.symptomIdList.some(symptomId => symptomIdList.includes(symptomId)) === true)
 
-  return !IS_SET(remedy) || DOES_A_CAUTION_APPLY({ remedy, patient: _.patient }) ? 'wrong' : usedForIdList.includes(_.patient.ailmentId) ? 'right' : bShared ? 'partial' : 'wrong'
+  return IS_SET(remedy) && DOES_A_CAUTION_APPLY({ remedy, patient: _.patient }) ? 'wrong' : usedForIdList.includes(_.patient.ailmentId) ? 'right' : bShared ? 'partial' : 'wrong'
 }
 
 /**
- * A Patient's result card, once the Remedy is given: the Outcome, the Coins they pay on leaving, the true Ailment, the Diagnosis and the Remedy,
- * and the Knowledge and Reputation moves: Pharmacy +1, and +2, 0 or −4 by Outcome; the true Ailment's Speciality +1, or +2 if the Diagnosis
- * is right, and +2 or −4.
+ * A Patient's result card, once the Treatment is given: the Outcome, the Coins they pay on leaving, the true Ailment, the Diagnosis and the Treatment,
+ * and the Knowledge and Reputation moves: Pharmacy for a Remedy, Psychology for a Technique, +1, and +2, 0 or −4 by Outcome;
+ * the true Ailment's Speciality +1, or +2 if the Diagnosis is right, and +2 or −4.
  * @param _ - The state and the Patient
  * @param _.state - The current state
  * @param _.patientId - The waiting Patient's id
@@ -357,18 +401,19 @@ export function GET_RESULT_CARD (_: { state: GameState, patientId: string }): Re
   const consultation = FIND_CONSULTATION(_)
   const patient = _.state.patientList.find(each => each.id === _.patientId)
   const ailment = AILMENT_BY_ID[patient?.ailmentId ?? '']
-  // this visit's: their last Appointment begun
-  const bEmergency = _.state.appointmentList.filter(appointment => appointment.patientId === _.patientId && appointment.bArrived).at(-1)?.bEmergency === true
+  const bEmergency = FIND_CONSULTATION_APPOINTMENT(_)?.bEmergency === true
 
   return consultation?.step === 'outcome' && IS_SET(patient) && IS_SET(ailment) && IS_SET(consultation.diagnosisId) && IS_SET(consultation.treatmentId)
     ? BUILD_RESULT_CARD({ patient, ailment, diagnosisId: consultation.diagnosisId, treatmentId: consultation.treatmentId, bEmergency })
     : null
 }
 
-// the result card of a given Remedy
+// the result card of a given Treatment
 function BUILD_RESULT_CARD (_: { patient: Patient, ailment: Ailment, diagnosisId: string, treatmentId: string, bEmergency: boolean }): ResultCard {
   const outcome = GET_OUTCOME(_)
   const bRightDiagnosis = _.diagnosisId === _.ailment.id
+  const treatmentChange = { speciality: IS_SET(TECHNIQUE_BY_ID[_.treatmentId]) ? 'psychology' as const : 'pharmacy' as const, knowledge: 1, reputation: TREATMENT_REPUTATION[outcome] }
+  const diagnosisChange = { speciality: _.ailment.speciality, knowledge: bRightDiagnosis ? 2 : 1, reputation: bRightDiagnosis ? 2 : -4 }
 
   return {
     outcome,
@@ -377,10 +422,9 @@ function BUILD_RESULT_CARD (_: { patient: Patient, ailment: Ailment, diagnosisId
     diagnosisId: _.diagnosisId,
     bRightDiagnosis,
     treatmentId: _.treatmentId,
-    changeList: [
-      { speciality: 'pharmacy', knowledge: 1, reputation: REMEDY_REPUTATION[outcome] },
-      { speciality: _.ailment.speciality, knowledge: bRightDiagnosis ? 2 : 1, reputation: bRightDiagnosis ? 2 : -4 },
-    ],
+    changeList: treatmentChange.speciality === diagnosisChange.speciality
+      ? [{ ...diagnosisChange, knowledge: treatmentChange.knowledge + diagnosisChange.knowledge, reputation: treatmentChange.reputation + diagnosisChange.reputation }]
+      : [treatmentChange, diagnosisChange],
   }
 }
 
@@ -402,8 +446,28 @@ export function END_CONSULTATION_BLOCKER (_: { state: GameState, patientId: stri
 }
 
 /**
- * "Done" on the card: the Patient leaves, no longer waiting. Given a Remedy, they pay the result card's Coins;
- * told to come back later, they book their return (BOOK_RETURN), keeping their Ailment.
+ * Whether the Patient comes back after this Consultation, as its card says: told to come back later, or a Psychology Patient
+ * with Strain left after the Treatment; Done books the hour (END_CONSULTATION).
+ * @param _ - The state and the Patient
+ * @param _.state - The current state
+ * @param _.patientId - The waiting Patient's id
+ * @returns true when they come back; false before the card
+ * @example
+ * ```typescript
+ * WILL_COME_BACK({ state, patientId: 'patient-1' }) // returns false once a Medicine Patient is given a Remedy
+ * ```
+ */
+export function WILL_COME_BACK (_: { state: GameState, patientId: string }): boolean {
+  const consultation = FIND_CONSULTATION(_)
+  const strain = _.state.patientList.find(patient => patient.id === _.patientId)?.strain ?? 0
+
+  return consultation?.step === 'outcome' && (!IS_SET(consultation.treatmentId) || strain > 0)
+}
+
+/**
+ * "Done" on the card: the Patient leaves, no longer waiting, the Consultation recorded in their past ones. Given a Treatment, they pay
+ * the result card's Coins. When they come back (WILL_COME_BACK), they book their return (BOOK_RETURN), not as a booking request:
+ * a Medicine Patient keeps their Ailment, a Psychology Patient's is re-picked (PICK_RETURN_AILMENT_ID).
  * @param _ - The state, the Patient and the time
  * @param _.state - The current state, never mutated
  * @param _.patientId - The waiting Patient's id
@@ -415,11 +479,26 @@ export function END_CONSULTATION_BLOCKER (_: { state: GameState, patientId: stri
  * ```
  */
 export function END_CONSULTATION (_: { state: GameState, patientId: string, now: number }): GameState {
-  // told to come back later: no Remedy given
-  const left = IS_SET(FIND_CONSULTATION(_)?.treatmentId) ? _.state : BOOK_RETURN(_)
-  const coins = left.coins + (GET_RESULT_CARD(_)?.coins ?? 0)
+  const card = GET_RESULT_CARD(_)
+  const bComingBack = WILL_COME_BACK(_)
+  const random = SEEDED_RANDOM({ seed: _.state.seed })
+  const past = { at: FIND_CONSULTATION_APPOINTMENT(_)?.at ?? _.now, treatmentId: FIND_CONSULTATION(_)?.treatmentId ?? null, outcome: card?.outcome ?? null }
+  const patientList = _.state.patientList.map(patient => patient.id !== _.patientId
+    ? patient
+    : {
+        ...patient,
+        ailmentId: bComingBack && patient.strain > 0 ? PICK_RETURN_AILMENT_ID({ ..._, patient, getRandomValues: random.getRandomValues }) : patient.ailmentId,
+        pastConsultationList: [...patient.pastConsultationList, { ...past, ailmentId: patient.ailmentId }],
+      })
+  const left = {
+    ..._.state,
+    seed: random.getSeed(),
+    coins: _.state.coins + (card?.coins ?? 0),
+    patientList,
+    consultationList: _.state.consultationList.filter(each => each.patientId !== _.patientId),
+  }
 
-  return END_CONSULTATION_BLOCKER(_) === '' ? { ...left, coins, consultationList: left.consultationList.filter(each => each.patientId !== _.patientId) } : _.state
+  return END_CONSULTATION_BLOCKER(_) === '' ? bComingBack ? BOOK_RETURN({ ..._, state: left }) : left : _.state
 }
 
 /**
@@ -439,8 +518,8 @@ export function COME_BACK_LATER_BLOCKER (_: { state: GameState, patientId: strin
 }
 
 /**
- * "Come back later" on the Treat step: on to its card, with no Remedy given, so no Outcome (GET_RESULT_CARD is null), and the Ailment
- * not given away, a Medicine Patient keeping theirs. It uses nothing and moves no Coins, Knowledge or Reputation;
+ * "Come back later" on the Treat step: on to its card, with no Treatment given, so no Outcome (GET_RESULT_CARD is null), and the Ailment
+ * not given away, a Medicine Patient keeping theirs. It uses nothing and moves no Coins, Knowledge or Reputation, but a Psychology Patient's Strain, +1;
  * the return is booked on Done (END_CONSULTATION), so it can't come while the card is open; the card shows its hour (FIND_RETURN_HOUR).
  * @param _ - The state and the Patient
  * @param _.state - The current state, never mutated
@@ -452,5 +531,5 @@ export function COME_BACK_LATER_BLOCKER (_: { state: GameState, patientId: strin
  * ```
  */
 export function COME_BACK_LATER (_: { state: GameState, patientId: string }): GameState {
-  return COME_BACK_LATER_BLOCKER(_) === '' ? CHANGE_CONSULTATION({ ..._, change: { step: 'outcome' } }) : _.state
+  return COME_BACK_LATER_BLOCKER(_) === '' ? MOVE_STRAIN({ ..._, state: CHANGE_CONSULTATION({ ..._, change: { step: 'outcome' } }), event: COME_BACK_LATER_STRAIN_EVENT }) : _.state
 }

@@ -62,8 +62,26 @@ export interface Patient {
   // the model, and its tint, a hue in degrees from 0 to 359
   modelId: PatientModelId
   tintHue: number
-  // the true Ailment
+  // the true Ailment: a Psychology Patient's is re-picked before each return
   ailmentId: string
+  // how burdened a Psychology Patient is, hidden: 1 to 3 while they keep coming back, then 0; always 0 for a Medicine Patient
+  strain: number
+  // oldest first, for the history on their card
+  pastConsultationList: PastConsultation[]
+}
+
+// how the given Treatment works for the Patient (spec #19, Consultation rules)
+export type Outcome = 'right' | 'partial' | 'wrong'
+
+// one of a Patient's Consultations once over
+export interface PastConsultation {
+  // its Appointment's hour, game milliseconds
+  at: number
+  // the true Ailment then
+  ailmentId: string
+  // the Treatment and its Outcome; both null when told to come back later
+  treatmentId: string | null
+  outcome: Outcome | null
 }
 
 // one Opening hour booked by one Patient: they arrive at its start, `at`, game milliseconds
@@ -88,7 +106,7 @@ export interface Consultation {
   moveIdList: string[]
   // the Ailment named; null before
   diagnosisId: string | null
-  // the Remedy given; null before, and on Come back later's card
+  // the Remedy or Technique given; null before, and on Come back later's card
   treatmentId: string | null
   step: ConsultationStep
 }

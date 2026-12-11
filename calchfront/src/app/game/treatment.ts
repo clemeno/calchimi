@@ -158,3 +158,16 @@ export function DOES_A_CAUTION_APPLY (_: { remedy: Remedy, patient: Pick<Patient
   const { caution } = _.remedy
   return _.patient.age < caution.minAge || (caution.bPregnancy && _.patient.bPregnant) || (caution.bDaisyAllergy && _.patient.bDaisyAllergy)
 }
+
+/**
+ * A Treatment's name: a Remedy's or a Technique's.
+ * @param v - Its id
+ * @returns Its name, or the id itself when unknown
+ * @example
+ * ```typescript
+ * GET_TREATMENT_NAME('breathing-exercise') // returns 'Breathing exercise'
+ * ```
+ */
+export function GET_TREATMENT_NAME (v: string): string {
+  return REMEDY_BY_ID[v]?.name ?? TECHNIQUE_BY_ID[v]?.name ?? v
+}

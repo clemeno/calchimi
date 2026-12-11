@@ -1,20 +1,19 @@
 import type { ElementRef } from '@angular/core'
-import { afterRenderEffect, Component, computed, inject, input, signal, viewChild } from '@angular/core'
+import { afterRenderEffect, Component, computed, inject, input, linkedSignal, signal, viewChild } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { MatButtonToggleModule } from '@angular/material/button-toggle'
 import { MatIconModule } from '@angular/material/icon'
 import { IS_SET } from 'cme-utils'
 import { AILMENT_BY_ID } from './game/ailment'
-import type { Outcome } from './game/consultation'
 import { FIND_RETURN_HOUR } from './game/booking'
-import { COME_BACK_LATER, DIAGNOSE, END_CONSULTATION, GET_NAMEABLE_AILMENT_ID_LIST, GET_RESULT_CARD, GET_SHOWN_MOVE_ID_LIST, GET_TRANSCRIPT, GET_TREAT_REMEDY_ID_LIST, GO_TO_CONSULTATION_STEP, MAKE_MOVE, TREAT } from './game/consultation'
-import type { ConsultationStep } from './game/game-state'
+import { COME_BACK_LATER, DIAGNOSE, END_CONSULTATION, GET_NAMEABLE_AILMENT_ID_LIST, GET_RESULT_CARD, GET_SHOWN_MOVE_ID_LIST, GET_TRANSCRIPT, GET_TREAT_REMEDY_ID_LIST, GET_TREAT_TECHNIQUE_ID_LIST, GO_TO_CONSULTATION_STEP, MAKE_MOVE, TREAT, WILL_COME_BACK } from './game/consultation'
+import type { ConsultationStep, Outcome } from './game/game-state'
 import { SPECIALITY_NAME } from './game/knowledge'
 import type { MoveKind } from './game/move'
 import { MOVE_BY_ID, MOVE_KIND_LIST } from './game/move'
-import { REMEDY_BY_ID } from './game/treatment'
+import { GET_TREATMENT_NAME, REMEDY_BY_ID, TECHNIQUE_BY_ID } from './game/treatment'
 import { Game } from './game.service'
-import { FORMAT_GAME_DAY, FORMAT_GAME_TIME } from './game-time'
+import { FORMAT_GAME_DATE, FORMAT_GAME_DAY, FORMAT_GAME_TIME } from './game-time'
 
 // each Move kind's name, on the toggle, and icon, on the PC's lines
 const LOOK_BY_KIND: Record<MoveKind, { name: string, icon: string }> = {
@@ -38,7 +37,19 @@ function SIGNED (v: number): string {
   imports: [MatButtonModule, MatButtonToggleModule, MatIconModule],
   template: `
     @if (patient(); as patient) {
-      <p class="card"><b>{{ patient.firstName }}, {{ patient.age }}</b><small>Appointment {{ appointmentTime() }} · visit {{ visitNumber() }}</small></p>
+      <div class="card">
+        <p><b>{{ patient.firstName }}, {{ patient.age }}</b><small>Appointment {{ appointmentTime() }} · visit {{ visitNumber() }}</small></p>
+        @if (pastList().length > 0) {
+          <button mat-icon-button type="button" aria-label="Past Consultations" [attr.aria-expanded]="bHistory()" (click)="bHistory.set(!bHistory())"><mat-icon>history</mat-icon></button>
+        }
+      </div>
+      @if (bHistory()) {
+        <ol class="history" aria-label="Past Consultations">
+          @for (past of pastList(); track $index) {
+            <li>{{ past }}</li>
+          }
+        </ol>
+      }
     }
     <div #transcript class="transcript" role="log" aria-label="Consultation">
       @for (line of lineList(); track $index) {
@@ -90,7 +101,7 @@ function SIGNED (v: number): string {
         @case ('treat') {
           <div class="scroll">
             @for (remedy of remedyList(); track remedy.id) {
-              <button mat-stroked-button type="button" class="remedy" (click)="treat(remedy.id)">
+              <button mat-stroked-button type="button" class="treatment" (click)="treat(remedy.id)">
                 <span class="name">{{ remedy.name }} <span class="count">×{{ remedy.count }}</span></span>
                 <span>Traditionally used for {{ remedy.useText }}</span>
                 <span class="caution">Cautions: {{ remedy.cautionText }}</span>
@@ -98,7 +109,13 @@ function SIGNED (v: number): string {
             } @empty {
               <p class="text">No Remedy in Stock.</p>
             }
-            <button mat-stroked-button type="button" class="remedy" (click)="comeBackLater()"><span class="name">Come back later</span></button>
+            @for (technique of techniqueList(); track technique.id) {
+              <button mat-stroked-button type="button" class="treatment" (click)="treat(technique.id)">
+                <span class="name">{{ technique.name }}</span>
+                <span>Can help with {{ technique.helpText }}</span>
+              </button>
+            }
+            <button mat-stroked-button type="button" class="treatment" (click)="comeBackLater()"><span class="name">Come back later</span></button>
             <p class="text small">This game is not medical advice. If you're struggling, talk to a doctor or someone you trust.</p>
           </div>
           <div class="actions">
@@ -120,6 +137,7 @@ function SIGNED (v: number): string {
               @for (line of card.changeTextList; track line) {
                 <p class="text small">{{ line }}</p>
               }
+              <p class="text">{{ returnText() }}</p>
             </div>
           } @else {
             <div class="scroll">
@@ -136,7 +154,9 @@ function SIGNED (v: number): string {
   `,
   styles: `
     :host { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-    .card { margin: 0; padding: 4px 16px 8px; display: flex; flex-direction: column; font: var(--mat-sys-title-medium); }
+    .card { padding: 4px 8px 8px 16px; display: flex; align-items: center; justify-content: space-between; }
+    .card p { margin: 0; display: flex; flex-direction: column; font: var(--mat-sys-title-medium); }
+    .history { flex: none; max-height: 30%; overflow-y: auto; margin: 0; padding: 0 16px 8px 40px; font: var(--mat-sys-body-medium); color: var(--mat-sys-on-surface-variant); }
     small { font: var(--mat-sys-body-small); color: var(--mat-sys-on-surface-variant); }
     .transcript { flex: 1 1 0; min-height: 96px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px 16px; }
     .line { margin: 0; max-width: 85%; display: flex; gap: 6px; align-items: flex-start; padding: 8px 12px; border-radius: 18px; font: var(--mat-sys-body-large); overflow-wrap: anywhere; }
@@ -156,10 +176,10 @@ function SIGNED (v: number): string {
     .actions { flex: none; display: flex; justify-content: flex-end; padding: 8px 16px; }
     .scroll { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px 16px; }
     .scroll > * { flex: none; }
-    .remedy { height: auto; padding: 8px 12px; border-radius: 8px; justify-content: flex-start; text-align: start; white-space: normal; overflow-wrap: anywhere; }
-    .remedy span { display: block; }
-    .remedy .name { font: var(--mat-sys-title-small); }
-    .remedy .count { display: inline; color: var(--mat-sys-on-surface-variant); }
+    .treatment { height: auto; padding: 8px 12px; border-radius: 8px; justify-content: flex-start; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+    .treatment span { display: block; }
+    .treatment .name { font: var(--mat-sys-title-small); }
+    .treatment .count { display: inline; color: var(--mat-sys-on-surface-variant); }
     .caution, .wrong { color: var(--mat-sys-error); }
     .text { margin: 0; font: var(--mat-sys-body-large); overflow-wrap: anywhere; }
     .small { font: var(--mat-sys-body-small); color: var(--mat-sys-on-surface-variant); }
@@ -179,6 +199,13 @@ export class PatientPanel {
   // their Appointments begun, this one last
   private readonly arrivedList = computed(() => this.game.state().appointmentList.filter(appointment => appointment.patientId === this.patientId() && appointment.bArrived))
   protected readonly visitNumber = computed(() => this.arrivedList().length)
+  // the past Consultations, oldest first, numbered by the list: a Come back later one doesn't give the Ailment away
+  protected readonly pastList = computed(() => (this.patient()?.pastConsultationList ?? []).map(past => IS_SET(past.treatmentId) && IS_SET(past.outcome)
+    ? `${FORMAT_GAME_DATE(past.at)} · ${AILMENT_BY_ID[past.ailmentId]?.name ?? past.ailmentId} · ${GET_TREATMENT_NAME(past.treatmentId)} · ${OUTCOME_NAME[past.outcome]}`
+    : `${FORMAT_GAME_DATE(past.at)} · Come back later`))
+
+  // folded again for each Patient: the panel stays when another Patient is picked
+  protected readonly bHistory = linkedSignal({ source: this.patientId, computation: () => false })
   protected readonly appointmentTime = computed(() => { const at = this.arrivedList().at(-1)?.at; return IS_SET(at) ? FORMAT_GAME_TIME(at) : '' })
   protected readonly lineList = computed(() => GET_TRANSCRIPT({ state: this.game.state(), patientId: this.patientId() }))
   // the shown Moves by kind, the empty kinds left out; a used one stays, disabled with a check
@@ -209,6 +236,13 @@ export class PatientPanel {
     }))
   })
 
+  // the known Techniques, with what each can help with
+  protected readonly techniqueList = computed(() => GET_TREAT_TECHNIQUE_ID_LIST({ state: this.game.state() }).map(id => TECHNIQUE_BY_ID[id]).filter(IS_SET).map(technique => ({
+    id: technique.id,
+    name: technique.name,
+    helpText: technique.ailmentIdList.map(id => AILMENT_BY_ID[id]?.name ?? id).join(', '),
+  })))
+
   // the result card, in words
   protected readonly resultCard = computed(() => {
     const card = GET_RESULT_CARD({ state: this.game.state(), patientId: this.patientId() })
@@ -221,16 +255,19 @@ export class PatientPanel {
           ailmentText: `${ailment.name} (${SPECIALITY_NAME[ailment.speciality]})`,
           diagnosisName: AILMENT_BY_ID[card.diagnosisId]?.name ?? card.diagnosisId,
           bRightDiagnosis: card.bRightDiagnosis,
-          treatmentName: REMEDY_BY_ID[card.treatmentId]?.name ?? card.treatmentId,
+          treatmentName: GET_TREATMENT_NAME(card.treatmentId),
           changeTextList: card.changeList.map(change => `${SPECIALITY_NAME[change.speciality]}: Knowledge +${change.knowledge} · Reputation ${SIGNED(change.reputation)}`),
         }
       : null
   })
 
-  // Come back later's card: the hour Done books, as it stands now
+  // the card's last line: the hour Done books, as it stands now, if they come back
   protected readonly returnText = computed(() => {
-    const at = FIND_RETURN_HOUR({ state: this.game.state(), now: this.game.clock() })
-    return IS_SET(at) ? `Back on ${FORMAT_GAME_DAY(at)} at ${FORMAT_GAME_TIME(at)}` : 'No free Opening hour within 7 days: won\'t come back'
+    const state = this.game.state()
+    const at = FIND_RETURN_HOUR({ state, now: this.game.clock() })
+    return !WILL_COME_BACK({ state, patientId: this.patientId() })
+      ? 'Won\'t need to come back'
+      : IS_SET(at) ? `Back on ${FORMAT_GAME_DAY(at)} at ${FORMAT_GAME_TIME(at)}` : 'No free Opening hour within 7 days: won\'t come back'
   })
 
   private readonly transcript = viewChild.required<ElementRef<HTMLElement>>('transcript')

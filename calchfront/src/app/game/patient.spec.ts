@@ -117,4 +117,17 @@ describe('GENERATE_PATIENT', () => {
       modelIdList: [...new Set(patientList.map(patient => patient.modelId))].sort(),
     }).toEqual({ femaleShare: 0.5, bNameBySex: true, ages: [6, 80, 75], daisyAllergyShare: 0.1, bPregnantWomen1845: true, pregnantShare: 0.2, bTint: true, modelIdList: ['barbarian', 'knight', 'rogue', 'rogue-hooded'] })
   })
+
+  it('starts a Psychology Patient\'s Strain at 1, 2 or 3 with even odds, a Medicine Patient\'s at 0, and nobody with a past Consultation', () => {
+    const patientList = GENERATE_MANY({ state: START })
+    const psychologyList = patientList.filter(patient => patient.ailmentId === 'mild-stress')
+
+    expect({
+      // about 580 Psychology Patients
+      bEvenOdds: [1, 2, 3].every(strain => Math.abs(psychologyList.filter(patient => patient.strain === strain).length / psychologyList.length - 1 / 3) < 0.05),
+      strainList: [...new Set(psychologyList.map(patient => patient.strain))].sort(),
+      medicineStrainList: [...new Set(patientList.filter(patient => patient.ailmentId !== 'mild-stress').map(patient => patient.strain))],
+      bNoPast: patientList.every(patient => patient.pastConsultationList.length === 0),
+    }).toEqual({ bEvenOdds: true, strainList: [1, 2, 3], medicineStrainList: [0], bNoPast: true })
+  })
 })

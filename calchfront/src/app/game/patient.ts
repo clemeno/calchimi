@@ -27,6 +27,8 @@ const PREGNANCY_ODDS = 5
 const DAISY_ALLERGY_ODDS = 10
 // an Ailment's weight is its Speciality's Reputation plus this, so every allowed Ailment can come at Reputation 0
 const BASE_AILMENT_WEIGHT = 10
+// a Psychology Patient's Strain starts at 1 to this, and never goes above it
+export const MAX_STRAIN = 3
 
 // the Processes from the fresh Resource to this Resource or Remedy, in chain order
 function GET_CHAIN_PROCESS_ID_LIST (_: { outputId: string }): string[] {
@@ -69,9 +71,27 @@ function GET_ALLOWED_AILMENT_ID_LIST (_: { state: GameState, patient: PatientTra
 }
 
 /**
+ * Re-picks a returning Psychology Patient's Ailment, before each return: one of the Psychology Ailments the PC can name and, given their traits,
+ * treat right, with even odds, their weights being equal; never none, Mild stress and Breathing exercise being known from the start.
+ * @param _ - The state, the Patient and the generator to draw with
+ * @param _.state - The current state: Knowledge for what is allowed
+ * @param _.patient - The traits Cautions read
+ * @param _.getRandomValues - A seeded generator's `getRandomValues` (SEEDED_RANDOM), whose seed the caller stores
+ * @returns An Ailment id
+ * @example
+ * ```typescript
+ * PICK_RETURN_AILMENT_ID({ state: NEW_GAME(), patient, getRandomValues }) // returns 'mild-stress', the only one at the start
+ * ```
+ */
+export function PICK_RETURN_AILMENT_ID (_: { state: GameState, patient: PatientTraits, getRandomValues: getRandomValuesFnType }): string {
+  const idList = GET_ALLOWED_AILMENT_ID_LIST(_).filter(id => AILMENT_BY_ID[id]?.speciality === 'psychology')
+  return idList[GET_RANDOM_INT_BETWEEN({ a: 0, b: idList.length - 1, getRandomValues: _.getRandomValues })]
+}
+
+/**
  * Draws a new Patient: a sex (never shown) picking the first name, an age from 6 to 80 with even odds, a daisy-family allergy 1 time in 10,
  * pregnancy for 1 woman in 5 aged 18–45, a tint, an Ailment among those the PC can name and treat right given these traits,
- * each weighted by its Speciality's Reputation + 10, and one of the 4 Patient models.
+ * each weighted by its Speciality's Reputation + 10, one of the 4 Patient models, and a Psychology Patient's Strain, 1 to 3 with even odds.
  * @param _ - The state, the new Patient's id and the generator to draw with
  * @param _.state - The current state: Knowledge for what is allowed, Reputation for the weights
  * @param _.id - The new Patient's id
@@ -99,6 +119,8 @@ export function GENERATE_PATIENT (_: { state: GameState, id: string, getRandomVa
   const ailmentId = ticketList[GET_RANDOM_INT_BETWEEN({ a: 0, b: ticketList.length - 1, getRandomValues })]
   // drawn last, so each seed still gives the Patient it gave before models came
   const modelId = PATIENT_MODEL_ID_LIST[GET_RANDOM_INT_BETWEEN({ a: 0, b: PATIENT_MODEL_ID_LIST.length - 1, getRandomValues })]
+  // after the model, and for Psychology Patients only, so each seed still gives a Medicine Patient the traits it gave before
+  const strain = AILMENT_BY_ID[ailmentId]?.speciality === 'psychology' ? GET_RANDOM_INT_BETWEEN({ a: 1, b: MAX_STRAIN, getRandomValues }) : 0
 
-  return { id: _.id, sex, firstName, age, bPregnant, bDaisyAllergy, modelId, tintHue, ailmentId }
+  return { id: _.id, sex, firstName, age, bPregnant, bDaisyAllergy, modelId, tintHue, ailmentId, strain, pastConsultationList: [] }
 }

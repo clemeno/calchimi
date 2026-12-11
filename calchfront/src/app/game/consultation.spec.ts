@@ -1,17 +1,17 @@
-import { IS_SET } from 'cme-utils'
+import { IS_SET, SORT_OBJECTS, TO_UNIQUE_ARRAY } from 'cme-utils'
 import { ADVANCE } from './advance'
 import { AILMENT_BY_ID } from './ailment'
-import { COME_BACK_LATER, COME_BACK_LATER_BLOCKER, DIAGNOSE, DIAGNOSE_BLOCKER, END_CONSULTATION, END_CONSULTATION_BLOCKER, GET_RESULT_CARD, GET_SHOWN_MOVE_ID_LIST, GET_TRANSCRIPT, GET_TREAT_REMEDY_ID_LIST, GO_TO_CONSULTATION_STEP, GO_TO_CONSULTATION_STEP_BLOCKER, MAKE_MOVE, MAKE_MOVE_BLOCKER, TREAT, TREAT_BLOCKER } from './consultation'
+import { COME_BACK_LATER, COME_BACK_LATER_BLOCKER, DIAGNOSE, DIAGNOSE_BLOCKER, END_CONSULTATION, END_CONSULTATION_BLOCKER, GET_RESULT_CARD, GET_SHOWN_MOVE_ID_LIST, GET_TRANSCRIPT, GET_TREAT_REMEDY_ID_LIST, GET_TREAT_TECHNIQUE_ID_LIST, GO_TO_CONSULTATION_STEP, GO_TO_CONSULTATION_STEP_BLOCKER, MAKE_MOVE, MAKE_MOVE_BLOCKER, TREAT, TREAT_BLOCKER, WILL_COME_BACK } from './consultation'
 import { DEEP_FREEZE } from './deep-freeze'
-import { APPOINTMENT, CONSULTATION } from './fixture'
+import { APPOINTMENT, CONSULTATION, PATIENT } from './fixture'
 import type { GameState, Patient } from './game-state'
 import { NEW_GAME } from './game-state'
 import { MOVE_BY_ID } from './move'
 import { FIND_RETURN_HOUR } from './booking'
 
 const START = NEW_GAME()
-const ADA: Patient = { id: 'patient-1', sex: 'female', firstName: 'Ada', age: 34, bPregnant: false, bDaisyAllergy: false, modelId: 'knight', tintHue: 200, ailmentId: 'sore-throat' }
-const BEN: Patient = { id: 'patient-2', sex: 'male', firstName: 'Ben', age: 40, bPregnant: false, bDaisyAllergy: true, modelId: 'rogue', tintHue: 20, ailmentId: 'mild-stress' }
+const ADA = PATIENT({ id: 'patient-1', firstName: 'Ada', age: 34, tintHue: 200, ailmentId: 'sore-throat' })
+const BEN = PATIENT({ id: 'patient-2', sex: 'male', firstName: 'Ben', age: 40, bDaisyAllergy: true, modelId: 'rogue', tintHue: 20, ailmentId: 'mild-stress' })
 // Ada and Ben, their Appointments both at START.now
 const ARRIVING = DEEP_FREEZE<GameState>({
   ...START,
@@ -56,6 +56,7 @@ describe('GET_SHOWN_MOVE_ID_LIST', () => {
     const knowledgeList = [
       START.knowledge,
       { ...START.knowledge, medicine: 6 },
+      { ...START.knowledge, psychology: 2 },
       { alchemy: 30, pharmacy: 30, medicine: 30, psychology: 30 },
     ]
 
@@ -69,6 +70,11 @@ describe('GET_SHOWN_MOVE_ID_LIST', () => {
       new Set([
         'heartburn', 'bloating', 'feeling-sick', 'burping', 'tummy-ache', 'blocked-or-runny-nose', 'sneezing', 'hoarse-voice', 'pain-when-swallowing', 'cough',
         'tired', 'muscle-pain', 'scratchy-throat', 'headache', 'hard-to-concentrate', 'pregnant', 'daisy-allergy', 'sore-skin', 'red-throat', 'swollen-neck-glands', 'small-wound',
+      ]),
+      // Talk at Psychology 2: Mild stress's Talk Symptoms
+      new Set([
+        'heartburn', 'bloating', 'feeling-sick', 'burping', 'tummy-ache', 'blocked-or-runny-nose', 'sneezing', 'hoarse-voice', 'pain-when-swallowing', 'cough',
+        'tired', 'muscle-pain', 'scratchy-throat', 'headache', 'hard-to-concentrate', 'pregnant', 'daisy-allergy', 'feeling-overwhelmed', 'constant-worry', 'irritable',
       ]),
       // all 12 Ailments and the three kinds: 21 Ask, 7 Examine and 5 Talk Symptoms, and the 2 trait Moves
       new Set([
@@ -202,7 +208,7 @@ describe('content: Ailments and their Symptoms', () => {
 })
 
 // Cleo, 30, with Mild stress, diagnosed with Trouble sleeping, on the Treat step; 2 Lemon balm and 1 Peppermint infusions in Stock
-const CLEO: Patient = { id: 'patient-3', sex: 'female', firstName: 'Cleo', age: 30, bPregnant: false, bDaisyAllergy: false, modelId: 'rogue', tintHue: 90, ailmentId: 'mild-stress' }
+const CLEO = PATIENT({ id: 'patient-3', firstName: 'Cleo', modelId: 'rogue', tintHue: 90, ailmentId: 'mild-stress' })
 const CLEO_TREATING = CONSULTATION({ patientId: 'patient-3', complaintIdList: ['headache'], diagnosisId: 'trouble-sleeping', step: 'treat' })
 const TREATING = DEEP_FREEZE<GameState>({
   ...START,
@@ -233,8 +239,9 @@ describe('TREAT', () => {
     const inputList = [
       { state: TREATING, patientId: 'patient-1', treatmentId: 'lemon-balm-infusion' },
       { state: WAITING, patientId: 'patient-2', treatmentId: 'lemon-balm-infusion' },
-      { state: TREATING, patientId: 'patient-3', treatmentId: 'breathing-exercise' },
+      { state: TREATING, patientId: 'patient-3', treatmentId: 'hot-water-bottle' },
       { state: TREATING, patientId: 'patient-3', treatmentId: 'sage-infusion' },
+      { state: TREATING, patientId: 'patient-3', treatmentId: 'breaking-tasks-into-chunks' },
     ]
 
     expect(inputList.map(input => [TREAT_BLOCKER(input), TREAT(input) === input.state])).toEqual([
@@ -242,7 +249,14 @@ describe('TREAT', () => {
       ['Not on the Treat step', true],
       ['Unknown', true],
       ['None in Stock', true],
+      ['Needs Psychology Knowledge 8', true],
     ])
+  })
+
+  it('teaches a Technique, using no Stock, and moves on to the Outcome', () => {
+    const state = TREAT({ state: TREATING, patientId: 'patient-3', treatmentId: 'breathing-exercise' })
+
+    expect([state.stock, state.consultationList]).toEqual([TREATING.stock, [{ ...CLEO_TREATING, treatmentId: 'breathing-exercise', step: 'outcome' }]])
   })
 })
 
@@ -268,7 +282,8 @@ describe('GET_RESULT_CARD', () => {
 
 // the Outcome of giving this Remedy to Cleo, changed by these traits or Ailment
 function OUTCOME_OF (_: { change: Partial<Patient>, treatmentId: string }): string | undefined {
-  const state = DEEP_FREEZE<GameState>({ ...TREATING, stock: { [_.treatmentId]: 1 }, patientList: [{ ...CLEO, ..._.change }] })
+  // every Technique known
+  const state = DEEP_FREEZE<GameState>({ ...TREATING, knowledge: { ...START.knowledge, psychology: 17 }, stock: { [_.treatmentId]: 1 }, patientList: [{ ...CLEO, ..._.change }] })
   return GET_RESULT_CARD({ state: DEEP_FREEZE<GameState>(TREAT({ state, patientId: 'patient-3', treatmentId: _.treatmentId })), patientId: 'patient-3' })?.outcome
 }
 
@@ -294,6 +309,17 @@ describe('the Outcome', () => {
       // partial without the Caution
       OUTCOME_OF({ change: { bPregnant: true }, treatmentId: 'fennel-infusion' }),
     ]).toEqual(['wrong', 'right', 'wrong', 'right', 'wrong', 'right', 'wrong'])
+  })
+
+  it('follows the same rule for a Technique, which has no Caution', () => {
+    expect([
+      OUTCOME_OF({ change: {}, treatmentId: 'breathing-exercise' }),
+      // Trouble sleeping shares Irritable with Mild stress
+      OUTCOME_OF({ change: {}, treatmentId: 'sleep-routine' }),
+      // neither Mild stress nor Worry shares a Symptom with Sore throat
+      OUTCOME_OF({ change: { ailmentId: 'sore-throat' }, treatmentId: 'breathing-exercise' }),
+      OUTCOME_OF({ change: { age: 6, bPregnant: true, bDaisyAllergy: true }, treatmentId: 'breathing-exercise' }),
+    ]).toEqual(['right', 'partial', 'wrong', 'right'])
   })
 })
 
@@ -321,6 +347,31 @@ describe('TREAT: Knowledge and Reputation', () => {
     const treated = TREAT({ state, patientId: 'patient-3', treatmentId: 'lavender-infusion' })
 
     expect([treated.knowledge, treated.reputation]).toEqual([{ alchemy: 0, pharmacy: 1, medicine: 2, psychology: 0 }, { pharmacy: 20, medicine: 22, psychology: 20 }])
+  })
+
+  it('moves Psychology for a Technique: Knowledge +1, Reputation +2, 0 or −4, in one line with the Diagnosis\'s when it is Psychology too', () => {
+    const state = DEEP_FREEZE<GameState>({ ...TREATING, reputation: { pharmacy: 20, medicine: 20, psychology: 20 } })
+    // Cleo with this Ailment, diagnosed right, taught Breathing exercise
+    const treatedList = ['indigestion', 'sore-throat', 'mild-stress'].map(ailmentId => TREAT({
+      state: DEEP_FREEZE<GameState>({ ...state, patientList: [{ ...CLEO, ailmentId }], consultationList: [{ ...CLEO_TREATING, diagnosisId: ailmentId }] }),
+      patientId: 'patient-3',
+      treatmentId: 'breathing-exercise',
+    }))
+
+    expect(treatedList.map(treated => [GET_RESULT_CARD({ state: DEEP_FREEZE<GameState>(treated), patientId: 'patient-3' })?.changeList, treated.knowledge, treated.reputation])).toEqual([
+      // partial: Mild stress shares Tummy ache with Indigestion
+      [
+        [{ speciality: 'psychology', knowledge: 1, reputation: 0 }, { speciality: 'medicine', knowledge: 2, reputation: 2 }],
+        { alchemy: 0, pharmacy: 0, medicine: 2, psychology: 1 },
+        { pharmacy: 20, medicine: 22, psychology: 20 },
+      ],
+      [
+        [{ speciality: 'psychology', knowledge: 1, reputation: -4 }, { speciality: 'medicine', knowledge: 2, reputation: 2 }],
+        { alchemy: 0, pharmacy: 0, medicine: 2, psychology: 1 },
+        { pharmacy: 20, medicine: 22, psychology: 16 },
+      ],
+      [[{ speciality: 'psychology', knowledge: 3, reputation: 4 }], { alchemy: 0, pharmacy: 0, medicine: 0, psychology: 3 }, { pharmacy: 20, medicine: 20, psychology: 24 }],
+    ])
   })
 })
 
@@ -368,6 +419,50 @@ describe('END_CONSULTATION', () => {
   })
 })
 
+// Cleo, from this Strain, given this Treatment, or told to come back later when null, once under each of 1000 seeds: her Strains after
+function STRAIN_LIST_AFTER (_: { strain: number, treatmentId: string | null }): number[] {
+  return Array.from(Array(1000).keys(), seed => {
+    const state = DEEP_FREEZE<GameState>({ ...TREATING, seed, stock: { 'peppermint-infusion': 1, 'thyme-infusion': 1 }, patientList: [{ ...CLEO, strain: _.strain }] })
+    const after = IS_SET(_.treatmentId) ? TREAT({ state, patientId: 'patient-3', treatmentId: _.treatmentId }) : COME_BACK_LATER({ state, patientId: 'patient-3' })
+    return after.patientList[0].strain
+  })
+}
+
+// the different values, ascending
+function SET_OF<T extends number | string> (v: T[]): T[] {
+  return TO_UNIQUE_ARRAY({ from: v }).sort(SORT_OBJECTS({ on: (each: T) => each }))
+}
+
+// for Cleo, with Mild stress: Breathing exercise is right, Peppermint infusion partial, Thyme infusion wrong
+describe('Strain', () => {
+  it('moves by the event, right −1, partial 0, wrong +1, "Come back later" +1, then drifts by −1, 0 or +1', () => {
+    expect([
+      SET_OF(STRAIN_LIST_AFTER({ strain: 2, treatmentId: 'breathing-exercise' })),
+      SET_OF(STRAIN_LIST_AFTER({ strain: 2, treatmentId: 'peppermint-infusion' })),
+      SET_OF(STRAIN_LIST_AFTER({ strain: 1, treatmentId: 'thyme-infusion' })),
+      SET_OF(STRAIN_LIST_AFTER({ strain: 1, treatmentId: null })),
+    ]).toEqual([[0, 1, 2], [1, 2, 3], [1, 2, 3], [1, 2, 3]])
+  })
+
+  it('drifts with even odds', () => {
+    const strainList = STRAIN_LIST_AFTER({ strain: 2, treatmentId: 'peppermint-infusion' })
+
+    expect([1, 2, 3].map(strain => Math.abs(strainList.filter(each => each === strain).length / strainList.length - 1 / 3) < 0.05)).toEqual([true, true, true])
+  })
+
+  it('is done at 0, with no drift; a Patient without Strain, a Medicine Patient, gets none', () => {
+    expect([
+      SET_OF(STRAIN_LIST_AFTER({ strain: 1, treatmentId: 'breathing-exercise' })),
+      SET_OF(STRAIN_LIST_AFTER({ strain: 0, treatmentId: 'thyme-infusion' })),
+      SET_OF(STRAIN_LIST_AFTER({ strain: 0, treatmentId: null })),
+    ]).toEqual([[0], [0], [0]])
+  })
+
+  it('never goes above 3, the event\'s move included', () => {
+    expect([SET_OF(STRAIN_LIST_AFTER({ strain: 3, treatmentId: 'thyme-infusion' })), SET_OF(STRAIN_LIST_AFTER({ strain: 3, treatmentId: null }))]).toEqual([[2, 3], [2, 3]])
+  })
+})
+
 // Cleo on the Treat step on Friday 2027-01-01 08:00, Ada booked on Monday at 09:00
 const OPEN_HOURS = { ...START.openingHours, fri: [9, 10], mon: [9, 10] }
 const BEFORE_RETURN = DEEP_FREEZE<GameState>({
@@ -396,7 +491,12 @@ describe('COME_BACK_LATER', () => {
 
     expect([FIND_RETURN_HOUR({ state: later, now: START.now }), END_CONSULTATION({ state: later, patientId: 'patient-3', now: START.now })]).toEqual([
       returnAt,
-      { ...BEFORE_RETURN, appointmentList: [...BEFORE_RETURN.appointmentList, APPOINTMENT({ patientId: 'patient-3', at: returnAt })], consultationList: [] },
+      {
+        ...BEFORE_RETURN,
+        patientList: [ADA, BEN, { ...CLEO, pastConsultationList: [{ at: START.now, ailmentId: 'mild-stress', treatmentId: null, outcome: null }] }],
+        appointmentList: [...BEFORE_RETURN.appointmentList, APPOINTMENT({ patientId: 'patient-3', at: returnAt })],
+        consultationList: [],
+      },
     ])
   })
 
@@ -431,6 +531,17 @@ describe('GET_TREAT_REMEDY_ID_LIST', () => {
   })
 })
 
+describe('GET_TREAT_TECHNIQUE_ID_LIST', () => {
+  it('lists the Techniques the PC knows, in content order', () => {
+    const knowledgeList = [START.knowledge, { ...START.knowledge, psychology: 11 }]
+
+    expect(knowledgeList.map(knowledge => GET_TREAT_TECHNIQUE_ID_LIST({ state: DEEP_FREEZE<GameState>({ ...START, knowledge }) }))).toEqual([
+      ['breathing-exercise'],
+      ['breathing-exercise', 'breaking-tasks-into-chunks', 'sleep-routine'],
+    ])
+  })
+})
+
 describe('GET_TRANSCRIPT: the Treatment', () => {
   it('ends with the Treatment as a note, after the Diagnosis', () => {
     const state = DEEP_FREEZE<GameState>(TREAT({ state: TREATING, patientId: 'patient-3', treatmentId: 'lemon-balm-infusion' }))
@@ -438,6 +549,82 @@ describe('GET_TRANSCRIPT: the Treatment', () => {
     expect(GET_TRANSCRIPT({ state, patientId: 'patient-3' }).slice(-2)).toEqual([
       { who: 'note', kind: null, text: 'Diagnosis: Trouble sleeping' },
       { who: 'note', kind: null, text: 'Treatment: Lemon balm infusion' },
+    ])
+  })
+
+  it('names a Technique too', () => {
+    const state = DEEP_FREEZE<GameState>(TREAT({ state: TREATING, patientId: 'patient-3', treatmentId: 'breathing-exercise' }))
+
+    expect(GET_TRANSCRIPT({ state, patientId: 'patient-3' }).at(-1)).toEqual({ who: 'note', kind: null, text: 'Treatment: Breathing exercise' })
+  })
+})
+
+// Cleo, from this Strain, given this Treatment, then Done: Thyme infusion is wrong for her Mild stress, Breathing exercise right
+function DONE_AFTER (_: { strain: number, treatmentId: string, knowledge?: GameState['knowledge'], seed?: number }): GameState {
+  const state = DEEP_FREEZE<GameState>({
+    ...BEFORE_RETURN,
+    seed: _.seed ?? 1,
+    knowledge: _.knowledge ?? START.knowledge,
+    stock: { 'thyme-infusion': 1 },
+    patientList: [ADA, BEN, { ...CLEO, strain: _.strain }],
+  })
+  return END_CONSULTATION({ state: DEEP_FREEZE<GameState>(TREAT({ state, patientId: 'patient-3', treatmentId: _.treatmentId })), patientId: 'patient-3', now: START.now })
+}
+
+// Cleo, from this Strain, given this Treatment
+function TREATED (_: { strain: number, treatmentId: string }): GameState {
+  return DEEP_FREEZE<GameState>(TREAT({
+    state: DEEP_FREEZE<GameState>({ ...TREATING, patientList: [{ ...CLEO, strain: _.strain }], stock: { 'thyme-infusion': 1 } }),
+    patientId: 'patient-3',
+    treatmentId: _.treatmentId,
+  }))
+}
+
+// Cleo's Ailments on her return, after Done under each of 200 seeds, with this Knowledge
+function RETURN_AILMENT_ID_LIST (v: GameState['knowledge']): string[] {
+  return SET_OF(Array.from(Array(200).keys(), seed => DONE_AFTER({ strain: 3, treatmentId: 'thyme-infusion', knowledge: v, seed }).patientList[2].ailmentId))
+}
+
+describe('WILL_COME_BACK', () => {
+  it('says whether the Patient comes back, as the card shows: told to come back later, or with Strain left after the Treatment', () => {
+    const stateList = [
+      TREATED({ strain: 3, treatmentId: 'thyme-infusion' }),
+      TREATED({ strain: 1, treatmentId: 'breathing-exercise' }),
+      // no Strain: a Medicine Patient's
+      TREATED({ strain: 0, treatmentId: 'thyme-infusion' }),
+      DEEP_FREEZE<GameState>(COME_BACK_LATER({ state: TREATING, patientId: 'patient-3' })),
+      TREATING,
+    ]
+
+    expect(stateList.map(state => WILL_COME_BACK({ state, patientId: 'patient-3' }))).toEqual([true, false, false, true, false])
+  })
+})
+
+describe('END_CONSULTATION: the return', () => {
+  it('records the Consultation in the Patient\'s past ones: its hour, the true Ailment, the Treatment and the Outcome', () => {
+    expect(DONE_AFTER({ strain: 1, treatmentId: 'breathing-exercise' }).patientList[2].pastConsultationList).toEqual([
+      { at: START.now, ailmentId: 'mild-stress', treatmentId: 'breathing-exercise', outcome: 'right' },
+    ])
+  })
+
+  it('books a Psychology Patient\'s return while Strain is left, at the first free open hour from the next game day, not as a booking request', () => {
+    const returning = DONE_AFTER({ strain: 3, treatmentId: 'thyme-infusion' })
+    const done = DONE_AFTER({ strain: 1, treatmentId: 'breathing-exercise' })
+
+    expect([returning, done].map(state => [state.appointmentList.slice(BEFORE_RETURN.appointmentList.length), state.nextRequestAt, state.notificationList])).toEqual([
+      [[APPOINTMENT({ patientId: 'patient-3', at: Date.UTC(2027, 0, 4, 10) })], BEFORE_RETURN.nextRequestAt, []],
+      [[], BEFORE_RETURN.nextRequestAt, []],
+    ])
+  })
+
+  it('re-picks a returning Psychology Patient\'s Ailment among the Psychology Ailments the generator allows; they stay the same person', () => {
+    const allKnown = { ...START.knowledge, psychology: 14 }
+    const { ailmentId, strain, pastConsultationList, ...person } = DONE_AFTER({ strain: 3, treatmentId: 'thyme-infusion', knowledge: allKnown }).patientList[2]
+
+    expect([RETURN_AILMENT_ID_LIST(START.knowledge), RETURN_AILMENT_ID_LIST(allKnown), person]).toEqual([
+      ['mild-stress'],
+      ['mild-stress', 'trouble-sleeping', 'worry'],
+      { id: 'patient-3', sex: 'female', firstName: 'Cleo', age: 30, bPregnant: false, bDaisyAllergy: false, modelId: 'rogue', tintHue: 90 },
     ])
   })
 })

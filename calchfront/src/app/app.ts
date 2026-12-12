@@ -43,7 +43,7 @@ function SCREEN_CLASS (_: { bNarrow: boolean, bShort: boolean }): ScreenClass {
 
 @Component({
   imports: [MatBadgeModule, MatButtonModule, MatIconModule, MatSidenavModule, Panel, Phone, SceneView],
-  selector: 'app-root',
+  selector: 'app-game',
   styleUrl: './app.scss',
   templateUrl: './app.html',
   host: {

@@ -9,7 +9,8 @@ Run `npm run check` (lint, the scripts' typecheck, tests once, build) after ever
 ## Modules
 
 - `src/app/game/`: the game core, framework-free TypeScript (ADR 0002). Lint bans Angular, Three.js, camera-controls and recast imports in it.
-- `src/app/game.service.ts`: the `Game` service holds the state in a signal and turns real frame time into game time (ADR 0003).
+- `src/app/game.service.ts`: the `Game` service holds the state in a signal and turns real frame time into game time (ADR 0003). It also keeps the Save: the Web Lock against a second tab, the read at start, the writer, and Export; the Save check is `game/save.ts`.
+- `src/app/shell.ts`: the root component: the game (`app.ts`) once the Save is read, or the screen blocking it (another tab, a Save that can't be read), and the "can't save" banner.
 - `src/app/scene-view.ts`: the one component owning the canvas and the render loop, which calls `game.tick` every frame (ADR 0001). It also owns the camera and the cutaway, the navmesh (recast, loaded through a dynamic `import()`), the PC and its head look, and the pointer input. It never runs game rules: a click on a mesh only sets `game.panelTarget`.
 - `src/app/world-time.ts`: the hour in the world, stepped by the scene every frame: the sky, the sun, the moonlight floor, the house lamps, and the wall calendar and clock drawn on canvas textures.
 - `src/app/plot.ts`: `BUILD_PLOT()` builds the Plot from primitive shapes, and hands the scene the house's footprint, roof and walls (with what hangs on each) for the cutaway, and the Patients' route and waiting spots. Every clickable mesh carries `userData = { kind, id }`.
@@ -41,6 +42,7 @@ cme-utils' Key Conventions; lint checks the mechanical ones and its messages say
 - `ADVANCE({ state, now })` applies the due events in time order, and returns the same object when nothing is due.
 - A rule needing the time takes `now`, the `Game` service's; `state.now` lags behind it.
 - Randomness: pass `SEEDED_RANDOM({ seed: state.seed }).getRandomValues` to `GET_RANDOM_INT_BETWEEN`, then store its `getSeed()` in the new state.
+- The Save: a change to `GameState` keeps `save.spec.ts`'s round-trip test passing, and bumps `SAVE_VERSION` (`game/save.ts`) when an older Save can't be read as is (a field renamed, removed, or added without a default).
 
 ## Tests
 

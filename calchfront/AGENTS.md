@@ -46,4 +46,4 @@ cme-utils' Key Conventions; lint checks the mechanical ones and its messages say
 
 ## Tests
 
-Only the game core's exported functions get tests. A test builds its state from `NEW_GAME()` with spreads (and a fixed `seed` when it draws), its Appointments and Consultations with `fixture.ts`'s builders, wraps it in `DEEP_FREEZE`, calls the exported function, and asserts on what comes back. The `Game` service, the scene and the UI are checked by hand in the browser: drive them with `scripts/browser.ts`, as `../.claude/skills/browser-check/SKILL.md` describes.
+Only the game core's exported functions get tests. A test builds its state from `NEW_GAME()` with spreads (and a fixed `seed` when it draws), its Appointments and Consultations with `fixture.ts`'s builders, hands it to the exported function wrapped in `DEEP_FREEZE`, and asserts on what comes back. The `Game` service, the scene and the UI are checked by hand in the browser: drive them with `scripts/browser.ts`, as `../.claude/skills/browser-check/SKILL.md` describes. `scripts/checks/` keeps the scenarios worth rerunning: `save.ts` after a change to the Save.

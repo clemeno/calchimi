@@ -1,0 +1,2 @@
+# LF in the repo and in every checkout, whatever core.autocrlf says on the computer
+* text=auto eol=lf

@@ -46,6 +46,9 @@ export interface BrowserPage {
   touchDrag: (_: { from: Point, to: Point }) => Promise<void>
   // two fingers either side of the point, from one gap to the other: a growing gap zooms in
   pinch: (_: Point & { fromGap: number, toGap: number }) => Promise<void>
+  // the files downloaded since the last call, oldest first, read as text: headless Chrome saves none, so each link clicked by script
+  // for its download (as Export does) is caught and read instead; a download from a real click on a link in the page is lost
+  downloads: () => Promise<Array<{ name: string, text: string }>>
   // any DevTools protocol command, for what the helpers above do not cover
   send: (_: { method: string, params?: object }) => Promise<unknown>
 }
@@ -84,6 +87,19 @@ const DEVICE_SETTLE_MS = 500
 const SERVER_LOG_TAIL = 4000
 const CONNECTION_LOST = 'the DevTools connection closed: Chrome has exited'
 const SCENE = "ng.getComponent(document.querySelector('app-scene-view'))"
+// runs in every document before its scripts: see `downloads`
+const DOWNLOAD_HOOK = `(() => {
+  const click = HTMLAnchorElement.prototype.click
+  window.__downloadList = []
+  HTMLAnchorElement.prototype.click = function () {
+    if (this.hasAttribute('download')) {
+      const name = this.download
+      window.__downloadList.push(fetch(this.href).then(reply => reply.text()).then(text => ({ name, text })))
+    } else {
+      click.call(this)
+    }
+  }
+})()`
 const BUTTONS: Record<MouseButton | 'none', number> = { none: 0, left: 1, right: 2 }
 const VIRTUAL_KEY_CODE: Partial<Record<string, number>> = { Escape: 27, Enter: 13, Space: 32, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }
 const DEVICE: Record<DeviceName, { width: number, height: number, deviceScaleFactor: number, mobile: boolean }> = {
@@ -400,6 +416,9 @@ function OPEN_PAGE (_: { send: BrowserPage['send'], outDir: string }): BrowserPa
       }
       await touch({ type: 'touchEnd', pointList: [] })
     },
+    async downloads () {
+      return await evaluate('Promise.all(window.__downloadList.splice(0))') as Array<{ name: string, text: string }>
+    },
     send,
   }
 }
@@ -444,6 +463,7 @@ async function MAIN (): Promise<void> {
     for (const method of ['Runtime.enable', 'Log.enable', 'Page.enable']) {
       await page.send({ method })
     }
+    await page.send({ method: 'Page.addScriptToEvaluateOnNewDocument', params: { source: DOWNLOAD_HOOK } })
     const navigation = await page.send({ method: 'Page.navigate', params: { url } }) as { errorText?: string }
     if (IS_SET(navigation.errorText)) {
       throw new Error(`cannot open ${url}: ${navigation.errorText}`)

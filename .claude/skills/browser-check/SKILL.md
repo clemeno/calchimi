@@ -9,7 +9,7 @@ description: Check calchfront in headless Chrome by script, with clicks, keys, t
 
 ## Steps
 
-1. Write a scenario in `.scratch/tmp/calch-check/<ticket>.ts`. Its default export receives a `BrowserPage`. The interface at the top of `browser.ts` lists every helper. After each action, `console.log` the state it changed, next to the value you expect.
+1. Write a scenario in `.scratch/tmp/calch-check/<ticket>.ts`, or, when later changes will want it rerun, in `calchfront/scripts/checks/<feature>.ts`, committed (like `save.ts`). Its default export receives a `BrowserPage`. The interface at the top of `browser.ts` lists every helper. After each action, `console.log` the state it changed, next to the value you expect.
 2. From `calchfront`, run `node scripts/browser.ts ../.scratch/tmp/calch-check/<ticket>.ts` in the foreground and let it end. Add `--url <url>` to use a server that is already running: it is left alone.
 3. Read the output and the screenshots, which go to `.scratch/tmp/calch-browser/` unless `--out` says otherwise. Exit code 1 means the scenario threw, Chrome or `ng serve` died, or the URL did not load; 130 means Ctrl+C. `PAGE` lines are the page's exceptions, console errors and warnings, and failed loads.
 4. You are done when every criterion the ticket checks by hand has a state line or a screenshot showing it, on the desktop and on a phone, upright and sideways.
@@ -37,4 +37,6 @@ export default async function (page: BrowserPage): Promise<void> {
 - `screenOf` projects through the camera. A point behind the camera lands elsewhere on screen, so click points in front of it.
 - The scene runs in real time: `wait` after an action before you read its result.
 - WebGL runs in software (SwiftShader), so frame rates mean nothing. How it feels on a real phone stays the user's check.
+- Headless Chrome saves no download: read what the page downloaded with `page.downloads()`.
+- A same-origin iframe of the page shares its localStorage and Web Locks, so it stands in for a second tab: reach into it through `contentDocument`, as `checks/save.ts` does.
 - A killed driver cannot stop its server. Use the foreground, never `run_in_background` with a stop.

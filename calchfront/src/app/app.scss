@@ -7,16 +7,19 @@ mat-sidenav-container {
   position: absolute;
   inset: 0;
   background: transparent;
-}
-
-// the object panels' width; the scene shrinks beside it
-mat-sidenav {
-  width: clamp(320px, 26vw, 440px);
-  border-left: 1px solid var(--mat-sys-outline-variant);
+  // the object panels' width
+  --side-width: clamp(320px, 26vw, 440px);
 
   &.consultation {
-    width: clamp(380px, 34vw, 600px);
+    --side-width: clamp(380px, 34vw, 600px);
   }
+}
+
+// over the scene, which never resizes for it
+mat-sidenav {
+  width: var(--side-width);
+  border-left: 1px solid var(--mat-sys-outline-variant);
+  --mat-sidenav-container-background-color: color-mix(in srgb, var(--mat-sys-surface) 95%, transparent);
 }
 
 mat-sidenav-content {
@@ -78,6 +81,11 @@ mat-sidenav-content {
   position: absolute;
   right: calc(16px + env(safe-area-inset-right));
   bottom: calc(16px + env(safe-area-inset-bottom));
+
+  // left of the open side sheet, not under it
+  &.beside {
+    right: calc(16px + var(--side-width));
+  }
 }
 
 // Sleep's fade to black, over everything, Material's overlays included; it takes clicks only while dark

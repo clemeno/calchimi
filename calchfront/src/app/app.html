@@ -1,5 +1,5 @@
-<mat-sidenav-container [hasBackdrop]="false">
-  <mat-sidenav mode="side" position="end" disableClose [opened]="bSide()" [class.consultation]="bConsultation()">
+<mat-sidenav-container [hasBackdrop]="false" [class.consultation]="bConsultation()">
+  <mat-sidenav mode="over" position="end" disableClose autoFocus="dialog" [opened]="bSide()">
     @if (bSide()) {
       <app-panel />
     }
@@ -17,7 +17,7 @@
         <span>{{ prompt.name }}</span>
       </button>
     }
-    <button mat-fab type="button" class="phone-button" [attr.aria-label]="'Smartphone, ' + game.unreadCount() + ' unread'" [title]="'Smartphone (' + keyLabel('KeyQ') + ')'" [matBadge]="game.unreadCount()" [matBadgeHidden]="game.unreadCount() === 0" (click)="togglePhone()"><mat-icon>smartphone</mat-icon></button>
+    <button mat-fab type="button" class="phone-button" [class.beside]="bSide()" [attr.aria-label]="'Smartphone, ' + game.unreadCount() + ' unread'" [title]="'Smartphone (' + keyLabel('KeyQ') + ')'" [matBadge]="game.unreadCount()" [matBadgeHidden]="game.unreadCount() === 0" (click)="togglePhone()"><mat-icon>smartphone</mat-icon></button>
   </mat-sidenav-content>
 </mat-sidenav-container>
 @if (game.phoneScreen() !== 'holstered') {

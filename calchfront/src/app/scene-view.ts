@@ -68,11 +68,24 @@ const NAV_QUERY_OPTION = { halfExtents: { x: 3, y: 0.25, z: 3 } }
 // an object's panel opens within this flat distance of its box; F and Enter pick within it and this half-angle of the camera's look
 const REACH_M = 1.2
 const FACING_HALF_ANGLE = 30 * DEG
-// a plant's look by growth stage, so its readiness shows from a distance
-const STAGE_LOOK: Record<GrowthStage, { height: number, color: number }> = {
-  sprout: { height: 0.3, color: 0xb5d98a },
-  growing: { height: 0.65, color: 0x7cb342 },
-  ready: { height: 1, color: 0x2e7d32 },
+// a plant's look by growth stage, so its readiness shows from a distance: sprouts, leaves, then the grown plant; a model from props.glb, at most `height` m high
+const STAGE_LOOK: Record<GrowthStage, { model: string, height: number }> = {
+  sprout: { model: 'crops_leafsStageA', height: 0.25 },
+  growing: { model: 'crops_leafsStageB', height: 0.45 },
+  ready: { model: 'plant_bush', height: 0.6 },
+}
+// a ready plant's own model, where props.glb has one: its flowers, its fronds, its root
+const READY_MODEL_BY_PLANT: Partial<Record<string, string>> = {
+  'lemon-balm': 'plant_bushDetailed',
+  thyme: 'plant_bushSmall',
+  rosemary: 'plant_bushTriangle',
+  chamomile: 'flower_yellowB',
+  lavender: 'flower_purpleA',
+  calendula: 'flower_yellowA',
+  elder: 'plant_bushLarge',
+  fennel: 'plant_flatTall',
+  valerian: 'crop_turnip',
+  marshmallow: 'crop_turnip',
 }
 
 // a busy Setup glows warm, its intensity pulsing between min and max once a real second
@@ -147,8 +160,8 @@ export class SceneView {
   private bFocusEndsWithWalk = false
   // the object a click walk goes to: its panel opens once the PC is within reach of its box
   private reach: { target: PanelTarget, box: Box3 } | null = null
-  // each Bed plant's last shown stage, or 'empty': the plant's mesh changes only when it does
-  private readonly stageById = new Map<string, string>()
+  // each Bed plant's last shown model, or '': the plant changes only when it does
+  private readonly plantModelById = new Map<string, string>()
   private headYaw = Math.PI
   private headPitch = 0
   // the head's animated pose, without the turn
@@ -511,15 +524,13 @@ export class SceneView {
   // each Bed's plant shows its growth stage, computed from the time every frame (spec #19, Modules)
   private stepPlants (): void {
     const state = this.game.state()
-    for (const [bedId, plant] of this.plot.plantById) {
-      const stage = GET_BED_GROWTH({ state, now: this.game.now, bedId })?.stage
-      if ((stage ?? 'empty') !== this.stageById.get(bedId)) {
-        this.stageById.set(bedId, stage ?? 'empty')
-        plant.group.visible = IS_SET(stage)
-        if (IS_SET(stage)) {
-          plant.group.scale.y = STAGE_LOOK[stage].height
-          plant.material.color.setHex(STAGE_LOOK[stage].color)
-        }
+    for (const bedId of this.plot.bedIdList) {
+      const growth = GET_BED_GROWTH({ state, now: this.game.now, bedId })
+      const look = IS_SET(growth) ? STAGE_LOOK[growth.stage] : { model: '', height: 0 }
+      const model = growth?.stage === 'ready' ? READY_MODEL_BY_PLANT[growth.plantId] ?? look.model : look.model
+      // until props.glb loads, setPlant shows nothing and is tried again
+      if (model !== this.plantModelById.get(bedId) && this.plot.setPlant({ bedId, model, height: look.height })) {
+        this.plantModelById.set(bedId, model)
       }
     }
   }
@@ -528,16 +539,18 @@ export class SceneView {
   private stepSetups (): void {
     const { setupList } = this.game.state()
     const wave = (1 + Math.sin(performance.now() / BUSY_GLOW.periodMs * 2 * Math.PI)) / 2
-    for (const [id, material] of this.plot.setupMaterialById) {
+    for (const [id, materialList] of this.plot.setupMaterialById) {
       const setup = setupList.find(each => each.id === id)
       const bInstalled = IS_SET(setup)
-      if (material.transparent === bInstalled) {
-        material.transparent = !bInstalled
-        material.opacity = bInstalled ? 1 : EMPTY_SETUP_OPACITY
-        // transparency picks another shader program
-        material.needsUpdate = true
+      for (const material of materialList) {
+        if (material.transparent === bInstalled) {
+          material.transparent = !bInstalled
+          material.opacity = bInstalled ? 1 : EMPTY_SETUP_OPACITY
+          // transparency picks another shader program
+          material.needsUpdate = true
+        }
+        material.emissive.setHex(BUSY_GLOW.color).multiplyScalar(IS_SET(setup?.batch) ? BUSY_GLOW.min + (BUSY_GLOW.max - BUSY_GLOW.min) * wave : 0)
       }
-      material.emissive.setHex(BUSY_GLOW.color).multiplyScalar(IS_SET(setup?.batch) ? BUSY_GLOW.min + (BUSY_GLOW.max - BUSY_GLOW.min) * wave : 0)
     }
   }
 
